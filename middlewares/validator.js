@@ -200,3 +200,25 @@ exports.updateStockAdjustmentSchema = Joi.object({
   date: Joi.string().trim().allow('', null).max(50),
   note: Joi.string().trim().allow('', null).max(300),
 }).min(1);
+
+
+exports.createReturnSchema = Joi.object({
+  returnNo: Joi.string().trim().min(2).max(40).optional(),
+  type: Joi.string().valid('Customer', 'Supplier').default('Customer'),
+  product: Joi.string().trim().min(2).max(150).required(),
+  qty: Joi.number().min(1).required(),
+  date: Joi.string().trim().allow('', null).max(50),
+  status: Joi.string().valid('Pending', 'Approved').default('Pending'),
+  reason: Joi.string().trim().allow('', null).max(200),
+  note: Joi.string().trim().allow('', null).max(300),
+});
+
+exports.updateReturnSchema = Joi.object({
+  type: Joi.string().valid('Customer', 'Supplier'),
+  product: Joi.string().trim().min(2).max(150),
+  qty: Joi.number().min(1),
+  date: Joi.string().trim().allow('', null).max(50),
+  status: Joi.string().valid('Pending', 'Approved'),
+  reason: Joi.string().trim().allow('', null).max(200),
+  note: Joi.string().trim().allow('', null).max(300),
+}).min(1);
