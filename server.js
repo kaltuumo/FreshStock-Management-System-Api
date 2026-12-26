@@ -15,13 +15,11 @@ const profitLossRoutes = require('./routes/profitLossRoutes');
 const reportRoutes = require('./routes/reportRoutes');
 const salesRoutes = require('./routes/salesRoutes');
 const stockAdjustmentRoutes = require('./routes/stockAdjustmentRoutes');
+
 const app = express();
 
 app.use(cors());
 app.use(express.json());
-
-// Database connection
-connectDB();
 
 // Health Check
 app.get('/', (req, res) => {
@@ -36,6 +34,21 @@ app.get('/api/health', (req, res) => {
         success: true,
         message: 'FreshStock API is running!'
     });
+});
+
+// Connect MongoDB before API requests
+app.use('/api', async (req, res, next) => {
+    try {
+        await connectDB();
+        next();
+    } catch (error) {
+        console.error('Database Connection Failed:', error.message);
+
+        return res.status(503).json({
+            success: false,
+            message: 'Database connection failed. Please try again.'
+        });
+    }
 });
 
 // API Routes
@@ -59,5 +72,4 @@ if (require.main === module) {
     });
 }
 
-// Export for Vercel
 module.exports = app;
