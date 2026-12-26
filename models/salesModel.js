@@ -18,6 +18,16 @@ const saleSchema = new mongoose.Schema(
       ref: 'Customer',
       default: null,
     },
+    quantity: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
+    unitPrice: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
     amount: {
       type: Number,
       required: true,
@@ -41,7 +51,7 @@ const saleSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['Paid', 'Pending', 'Cancelled'],
+      enum: ['Paid', 'Partial', 'Pending', 'Cancelled'],
       default: 'Paid',
     },
   },

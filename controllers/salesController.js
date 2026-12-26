@@ -2,7 +2,6 @@ const mongoose = require('mongoose');
 const Sale = require('../models/salesModel');
 const { createSaleSchema, updateSaleSchema } = require('../middlewares/validator');
 
-// Helper: Format date/time for Somalia timezone (Africa/Mogadishu)
 const formatMogadishuDateTime = (dateValue) => {
   if (!dateValue) return { date: null, time: null, displayDate: null };
   const dateObj = new Date(dateValue);
@@ -38,6 +37,8 @@ const formatSaleResponse = (doc, includeCreated = true) => {
     invoice: doc.invoice,
     customer: doc.customer,
     customerId: doc.customerId,
+    quantity: Number(doc.quantity || 0),
+    unitPrice: Number(doc.unitPrice || 0),
     amount: Number(doc.amount || 0),
     method: doc.method,
     items: doc.items,
@@ -59,7 +60,6 @@ const formatSaleResponse = (doc, includeCreated = true) => {
   return base;
 };
 
-// Helper: Generate next sequential invoice like INV-001, INV-002
 const generateNextInvoice = async () => {
   const latest = await Sale.findOne().sort({ createdAt: -1 }).select('invoice');
   if (!latest || !latest.invoice) return 'INV-001';
@@ -71,18 +71,30 @@ const generateNextInvoice = async () => {
 
 exports.createSale = async (req, res) => {
   try {
+    const qty = Number(req.body.quantity ?? 0);
+    const unitPrice = Number(req.body.unitPrice ?? 0);
+    const computedAmount =
+      req.body.amount !== undefined && req.body.amount !== ''
+        ? Number(req.body.amount)
+        : qty * unitPrice;
+
     const payload = {
       invoice: req.body.invoice ? String(req.body.invoice).trim() : undefined,
       customer: String(req.body.customer || '').trim(),
       customerId: req.body.customerId || undefined,
-      amount: Number(req.body.amount),
+      quantity: Number.isFinite(qty) ? qty : 0,
+      unitPrice: Number.isFinite(unitPrice) ? unitPrice : 0,
+      amount: computedAmount,
       method: req.body.method || 'Cash',
       items: req.body.items ? String(req.body.items).trim() : 'Avocado Stock',
       note: req.body.note !== undefined ? String(req.body.note).trim() : '',
       status: req.body.status || 'Paid',
     };
 
-    const { error, value } = createSaleSchema.validate(payload);
+    const { error, value } = createSaleSchema.validate(payload, {
+      allowUnknown: true,
+      stripUnknown: true,
+    });
     if (error) {
       return res.status(400).json({
         success: false,
@@ -104,6 +116,8 @@ exports.createSale = async (req, res) => {
       invoice: invoiceNumber,
       customer: value.customer,
       customerId: value.customerId || null,
+      quantity: value.quantity ?? payload.quantity,
+      unitPrice: value.unitPrice ?? payload.unitPrice,
       amount: value.amount,
       method: value.method,
       items: value.items,
@@ -119,6 +133,12 @@ exports.createSale = async (req, res) => {
       result: formatSaleResponse(savedDoc, true),
     });
   } catch (err) {
+    if (err?.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: 'Invoice already exists',
+      });
+    }
     console.error(err);
     return res.status(500).json({
       success: false,
@@ -144,7 +164,6 @@ exports.getSales = async (req, res) => {
     const docs = await Sale.find(filter).sort({ createdAt: -1 });
     const formattedDocs = docs.map((doc) => formatSaleResponse(doc, true));
 
-    // Xisaabinta stats-ka (Africa/Mogadishu today)
     const todayMogadishu = formatMogadishuDateTime(new Date()).date;
     const validSales = docs.filter((s) => s.status !== 'Cancelled');
 
@@ -205,7 +224,10 @@ exports.updateSale = async (req, res) => {
   }
 
   try {
-    const { error, value } = updateSaleSchema.validate(req.body);
+    const { error, value } = updateSaleSchema.validate(req.body, {
+      allowUnknown: true,
+      stripUnknown: true,
+    });
     if (error) {
       return res.status(400).json({
         success: false,
@@ -223,7 +245,13 @@ exports.updateSale = async (req, res) => {
 
     if (value.customer !== undefined) existing.customer = value.customer;
     if (value.customerId !== undefined) existing.customerId = value.customerId || null;
-    if (value.amount !== undefined) existing.amount = Number(value.amount);
+    if (value.quantity !== undefined) existing.quantity = Number(value.quantity);
+    if (value.unitPrice !== undefined) existing.unitPrice = Number(value.unitPrice);
+    if (value.amount !== undefined) {
+      existing.amount = Number(value.amount);
+    } else if (value.quantity !== undefined && value.unitPrice !== undefined) {
+      existing.amount = Number(value.quantity) * Number(value.unitPrice);
+    }
     if (value.method !== undefined) existing.method = value.method;
     if (value.items !== undefined) existing.items = value.items;
     if (value.note !== undefined) existing.note = value.note || '';
