@@ -13,6 +13,7 @@ const stockOutRoutes = require('./routes/stockOutRoutes');
 const expensesRoutes = require('./routes/expensesRoutes');
 const profitLossRoutes = require('./routes/profitLossRoutes');
 const reportRoutes = require('./routes/reportRoutes');
+const salesRoutes = require('./routes/salesRoutes');
 
 const app = express();
 
@@ -46,7 +47,7 @@ app.use('/api/stockout', stockOutRoutes);
 app.use('/api/expenses', expensesRoutes);
 app.use('/api/profitloss', profitLossRoutes);
 app.use('/api/reports', reportRoutes);
-
+app.use('/api/sales', salesRoutes);
 // Local development only
 if (require.main === module) {
     const PORT = process.env.PORT || 7000;

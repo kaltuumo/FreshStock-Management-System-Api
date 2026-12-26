@@ -158,3 +158,26 @@ exports.updateReportSchema = Joi.object({
     endDate: Joi.date().allow('', null),
     summaryNote: Joi.string().allow('', null).max(500)
 }).min(1);
+
+
+
+exports.createSaleSchema = Joi.object({
+  invoice: Joi.string().trim().min(3).max(40).optional(),
+  customer: Joi.string().trim().min(2).max(120).required(),
+  customerId: objectIdOrEmpty,
+  amount: Joi.number().min(0.01).required(),
+  method: Joi.string().valid('Cash', 'Mobile', 'Card').default('Cash'),
+  items: Joi.string().trim().min(1).max(300).default('Avocado Stock'),
+  note: Joi.string().allow('', null).max(300),
+  status: Joi.string().valid('Paid', 'Pending', 'Cancelled').default('Paid'),
+});
+
+exports.updateSaleSchema = Joi.object({
+  customer: Joi.string().trim().min(2).max(120),
+  customerId: objectIdOrEmpty,
+  amount: Joi.number().min(0.01),
+  method: Joi.string().valid('Cash', 'Mobile', 'Card'),
+  items: Joi.string().trim().min(1).max(300),
+  note: Joi.string().allow('', null).max(300),
+  status: Joi.string().valid('Paid', 'Pending', 'Cancelled'),
+}).min(1);
