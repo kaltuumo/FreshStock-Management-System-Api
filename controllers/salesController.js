@@ -2,6 +2,21 @@ const mongoose = require('mongoose');
 const Sale = require('../models/salesModel');
 const { createSaleSchema, updateSaleSchema } = require('../middlewares/validator');
 
+const ALLOWED_METHODS = ['Cash', 'Mobile', 'Card'];
+const ALLOWED_STATUSES = ['Paid', 'Partial', 'Pending', 'Cancelled'];
+
+const normalizeMethod = (method) => {
+  if (!method) return undefined;
+  const raw = String(method).trim();
+  if (ALLOWED_METHODS.includes(raw)) return raw;
+  if (['Mobile Money', 'EVC Plus', 'e-Dahab', 'Premier Bank'].includes(raw)) {
+    return 'Mobile';
+  }
+  return 'Cash';
+};
+
+const escapeRegex = (str) => String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 const formatMogadishuDateTime = (dateValue) => {
   if (!dateValue) return { date: null, time: null, displayDate: null };
   const dateObj = new Date(dateValue);
@@ -78,17 +93,23 @@ exports.createSale = async (req, res) => {
         ? Number(req.body.amount)
         : qty * unitPrice;
 
+    const rawCustomerId = req.body.customerId;
+    const validCustomerId =
+      rawCustomerId && mongoose.Types.ObjectId.isValid(String(rawCustomerId))
+        ? String(rawCustomerId)
+        : undefined;
+
     const payload = {
       invoice: req.body.invoice ? String(req.body.invoice).trim() : undefined,
       customer: String(req.body.customer || '').trim(),
-      customerId: req.body.customerId || undefined,
+      customerId: validCustomerId,
       quantity: Number.isFinite(qty) ? qty : 0,
       unitPrice: Number.isFinite(unitPrice) ? unitPrice : 0,
       amount: computedAmount,
-      method: req.body.method || 'Cash',
+      method: normalizeMethod(req.body.method) || 'Cash',
       items: req.body.items ? String(req.body.items).trim() : 'Avocado Stock',
       note: req.body.note !== undefined ? String(req.body.note).trim() : '',
-      status: req.body.status || 'Paid',
+      status: ALLOWED_STATUSES.includes(req.body.status) ? req.body.status : 'Paid',
     };
 
     const { error, value } = createSaleSchema.validate(payload, {
@@ -115,14 +136,17 @@ exports.createSale = async (req, res) => {
     const newSale = new Sale({
       invoice: invoiceNumber,
       customer: value.customer,
-      customerId: value.customerId || null,
+      customerId:
+        value.customerId && mongoose.Types.ObjectId.isValid(String(value.customerId))
+          ? value.customerId
+          : null,
       quantity: value.quantity ?? payload.quantity,
       unitPrice: value.unitPrice ?? payload.unitPrice,
       amount: value.amount,
-      method: value.method,
+      method: normalizeMethod(value.method) || 'Cash',
       items: value.items,
       note: value.note || '',
-      status: value.status,
+      status: ALLOWED_STATUSES.includes(value.status) ? value.status : 'Paid',
     });
 
     const savedDoc = await newSale.save();
@@ -139,6 +163,12 @@ exports.createSale = async (req, res) => {
         message: 'Invoice already exists',
       });
     }
+    if (err?.name === 'ValidationError') {
+      return res.status(400).json({
+        success: false,
+        message: err.message,
+      });
+    }
     console.error(err);
     return res.status(500).json({
       success: false,
@@ -152,12 +182,13 @@ exports.getSales = async (req, res) => {
     const { method, search } = req.query;
     const filter = {};
 
-    if (method && ['Cash', 'Mobile', 'Card'].includes(method)) {
-      filter.method = method;
+    const normalizedFilterMethod = normalizeMethod(method);
+    if (normalizedFilterMethod) {
+      filter.method = normalizedFilterMethod;
     }
 
     if (search && String(search).trim() !== '') {
-      const regex = new RegExp(String(search).trim(), 'i');
+      const regex = new RegExp(escapeRegex(String(search).trim()), 'i');
       filter.$or = [{ invoice: regex }, { customer: regex }, { items: regex }];
     }
 
@@ -192,7 +223,7 @@ exports.getSales = async (req, res) => {
 };
 
 exports.getSaleById = async (req, res) => {
-  const docId = req.params.id;
+  const docId = String(req.params.id || '').trim();
   if (!mongoose.Types.ObjectId.isValid(docId)) {
     return res.status(400).json({ success: false, message: 'Invalid sale ID' });
   }
@@ -218,13 +249,21 @@ exports.getSaleById = async (req, res) => {
 };
 
 exports.updateSale = async (req, res) => {
-  const docId = req.params.id;
+  const docId = String(req.params.id || '').trim();
   if (!mongoose.Types.ObjectId.isValid(docId)) {
     return res.status(400).json({ success: false, message: 'Invalid sale ID' });
   }
 
   try {
-    const { error, value } = updateSaleSchema.validate(req.body, {
+    const body = { ...req.body };
+    if (body.method !== undefined) {
+      body.method = normalizeMethod(body.method);
+    }
+    if (body.customerId === '' || body.customerId === undefined) {
+      body.customerId = null;
+    }
+
+    const { error, value } = updateSaleSchema.validate(body, {
       allowUnknown: true,
       stripUnknown: true,
     });
@@ -243,8 +282,13 @@ exports.updateSale = async (req, res) => {
       });
     }
 
-    if (value.customer !== undefined) existing.customer = value.customer;
-    if (value.customerId !== undefined) existing.customerId = value.customerId || null;
+    if (value.customer !== undefined) existing.customer = String(value.customer).trim();
+    if (value.customerId !== undefined) {
+      existing.customerId =
+        value.customerId && mongoose.Types.ObjectId.isValid(String(value.customerId))
+          ? value.customerId
+          : null;
+    }
     if (value.quantity !== undefined) existing.quantity = Number(value.quantity);
     if (value.unitPrice !== undefined) existing.unitPrice = Number(value.unitPrice);
     if (value.amount !== undefined) {
@@ -252,10 +296,14 @@ exports.updateSale = async (req, res) => {
     } else if (value.quantity !== undefined && value.unitPrice !== undefined) {
       existing.amount = Number(value.quantity) * Number(value.unitPrice);
     }
-    if (value.method !== undefined) existing.method = value.method;
-    if (value.items !== undefined) existing.items = value.items;
-    if (value.note !== undefined) existing.note = value.note || '';
-    if (value.status !== undefined) existing.status = value.status;
+    if (value.method !== undefined) {
+      existing.method = normalizeMethod(value.method) || 'Cash';
+    }
+    if (value.items !== undefined) existing.items = String(value.items).trim();
+    if (value.note !== undefined) existing.note = String(value.note || '').trim();
+    if (value.status !== undefined && ALLOWED_STATUSES.includes(value.status)) {
+      existing.status = value.status;
+    }
 
     const updatedDoc = await existing.save();
 
@@ -265,6 +313,12 @@ exports.updateSale = async (req, res) => {
       result: formatSaleResponse(updatedDoc, false),
     });
   } catch (err) {
+    if (err?.name === 'ValidationError') {
+      return res.status(400).json({
+        success: false,
+        message: err.message,
+      });
+    }
     console.error(err);
     return res.status(500).json({
       success: false,
@@ -274,7 +328,7 @@ exports.updateSale = async (req, res) => {
 };
 
 exports.deleteSale = async (req, res) => {
-  const docId = req.params.id;
+  const docId = String(req.params.id || '').trim();
   if (!mongoose.Types.ObjectId.isValid(docId)) {
     return res.status(400).json({ success: false, message: 'Invalid sale ID' });
   }
