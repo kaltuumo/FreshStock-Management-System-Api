@@ -192,28 +192,16 @@ exports.createSaleSchema = Joi.object({
   status: Joi.string().valid('Paid', 'Partial', 'Pending', 'Cancelled').default('Paid'),
 });
 
-
 exports.updateSaleSchema = Joi.object({
   customer: Joi.string().trim().min(2).max(120),
-
   customerId: objectIdOrEmpty,
-
   quantity: Joi.number().min(0),
-
   unitPrice: Joi.number().min(0),
-
-  amount: Joi.number().min(0),
-
   method: Joi.string().valid('Cash', 'Mobile', 'Card'),
-
   items: Joi.string().trim().min(1).max(300),
-
   note: Joi.string().allow('', null).max(300),
-
   status: Joi.string().valid('Paid', 'Partial', 'Pending', 'Cancelled'),
-
 }).min(1);
-
 
 exports.createStockAdjustmentSchema = Joi.object({
   product: Joi.string().trim().min(2).max(150).required(),
