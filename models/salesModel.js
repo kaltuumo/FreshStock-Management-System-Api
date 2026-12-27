@@ -33,6 +33,16 @@ const saleSchema = new mongoose.Schema(
       required: true,
       min: 0,
     },
+    amountPaid: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
+    remaining: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
     method: {
       type: String,
       enum: ['Cash', 'Mobile', 'Card'],

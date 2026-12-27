@@ -5,6 +5,55 @@ const { createSaleSchema, updateSaleSchema } = require('../middlewares/validator
 const ALLOWED_METHODS = ['Cash', 'Mobile', 'Card'];
 const ALLOWED_STATUSES = ['Paid', 'Partial', 'Pending', 'Cancelled'];
 
+const toNum = (val, fb = 0) => {
+  const n = Number(val);
+  return Number.isFinite(n) ? n : fb;
+};
+
+const round2 = (val) => Number(toNum(val, 0).toFixed(2));
+
+const computePaymentFields = ({
+  amount,
+  amountPaid,
+  status,
+  fallbackPaid = 0,
+}) => {
+  const required = Math.max(0, round2(amount));
+  const rawStatus = ALLOWED_STATUSES.includes(status) ? status : 'Paid';
+
+  let paid = fallbackPaid;
+  if (amountPaid !== undefined && amountPaid !== null && amountPaid !== '') {
+    paid = Math.max(0, Math.min(required, round2(amountPaid)));
+  } else if (rawStatus === 'Paid') {
+    paid = required;
+  } else if (rawStatus === 'Pending' || rawStatus === 'Cancelled') {
+    paid = 0;
+  } else if (rawStatus === 'Partial') {
+    paid = Math.max(0, Math.min(required, round2(fallbackPaid)));
+  }
+
+  let finalStatus = rawStatus;
+  if (rawStatus !== 'Cancelled') {
+    if (required > 0 && paid >= required) {
+      paid = required;
+      finalStatus = 'Paid';
+    } else if (paid > 0 && paid < required) {
+      finalStatus = 'Partial';
+    } else if (paid === 0 && rawStatus === 'Partial') {
+      finalStatus = 'Pending';
+    }
+  }
+
+  const remaining = Math.max(0, round2(required - paid));
+
+  return {
+    amount: required,
+    amountPaid: paid,
+    remaining,
+    status: finalStatus,
+  };
+};
+
 const normalizeMethod = (method) => {
   if (!method) return undefined;
   const raw = String(method).trim();
@@ -47,14 +96,25 @@ const formatSaleResponse = (doc, includeCreated = true) => {
   const created = formatMogadishuDateTime(doc.createdAt);
   const updated = formatMogadishuDateTime(doc.updatedAt);
 
+  const payment = computePaymentFields({
+    amount: doc.amount,
+    amountPaid: doc.amountPaid,
+    status: doc.status,
+    fallbackPaid: doc.status === 'Paid' ? doc.amount : 0,
+  });
+
   const base = {
     _id: doc._id,
     invoice: doc.invoice,
     customer: doc.customer,
     customerId: doc.customerId,
-    quantity: Number(doc.quantity || 0),
-    unitPrice: Number(doc.unitPrice || 0),
-    amount: Number(doc.amount || 0),
+    quantity: toNum(doc.quantity, 0),
+    unitPrice: toNum(doc.unitPrice, 0),
+    amount: payment.amount,
+    required: payment.amount,
+    amountPaid: payment.amountPaid,
+    paid: payment.amountPaid,
+    remaining: payment.remaining,
     method: doc.method,
     items: doc.items,
     note: doc.note,
@@ -86,12 +146,12 @@ const generateNextInvoice = async () => {
 
 exports.createSale = async (req, res) => {
   try {
-    const qty = Number(req.body.quantity ?? 0);
-    const unitPrice = Number(req.body.unitPrice ?? 0);
+    const qty = toNum(req.body.quantity, 0);
+    const unitPrice = toNum(req.body.unitPrice, 0);
     const computedAmount =
       req.body.amount !== undefined && req.body.amount !== ''
-        ? Number(req.body.amount)
-        : qty * unitPrice;
+        ? toNum(req.body.amount, 0)
+        : round2(qty * unitPrice);
 
     const rawCustomerId = req.body.customerId;
     const validCustomerId =
@@ -103,9 +163,13 @@ exports.createSale = async (req, res) => {
       invoice: req.body.invoice ? String(req.body.invoice).trim() : undefined,
       customer: String(req.body.customer || '').trim(),
       customerId: validCustomerId,
-      quantity: Number.isFinite(qty) ? qty : 0,
-      unitPrice: Number.isFinite(unitPrice) ? unitPrice : 0,
+      quantity: qty,
+      unitPrice,
       amount: computedAmount,
+      amountPaid:
+        req.body.amountPaid !== undefined && req.body.amountPaid !== ''
+          ? toNum(req.body.amountPaid, 0)
+          : undefined,
       method: normalizeMethod(req.body.method) || 'Cash',
       items: req.body.items ? String(req.body.items).trim() : 'Avocado Stock',
       note: req.body.note !== undefined ? String(req.body.note).trim() : '',
@@ -124,7 +188,6 @@ exports.createSale = async (req, res) => {
     }
 
     const invoiceNumber = value.invoice || (await generateNextInvoice());
-
     const existingInvoice = await Sale.findOne({ invoice: invoiceNumber });
     if (existingInvoice) {
       return res.status(409).json({
@@ -132,6 +195,13 @@ exports.createSale = async (req, res) => {
         message: 'Invoice already exists',
       });
     }
+
+    const payment = computePaymentFields({
+      amount: value.amount,
+      amountPaid: value.amountPaid,
+      status: value.status,
+      fallbackPaid: 0,
+    });
 
     const newSale = new Sale({
       invoice: invoiceNumber,
@@ -142,11 +212,13 @@ exports.createSale = async (req, res) => {
           : null,
       quantity: value.quantity ?? payload.quantity,
       unitPrice: value.unitPrice ?? payload.unitPrice,
-      amount: value.amount,
+      amount: payment.amount,
+      amountPaid: payment.amountPaid,
+      remaining: payment.remaining,
       method: normalizeMethod(value.method) || 'Cash',
       items: value.items,
       note: value.note || '',
-      status: ALLOWED_STATUSES.includes(value.status) ? value.status : 'Paid',
+      status: payment.status,
     });
 
     const savedDoc = await newSale.save();
@@ -198,16 +270,37 @@ exports.getSales = async (req, res) => {
     const todayMogadishu = formatMogadishuDateTime(new Date()).date;
     const validSales = docs.filter((s) => s.status !== 'Cancelled');
 
-    const totalSales = validSales.reduce((sum, s) => sum + Number(s.amount || 0), 0);
+    const totalSales = validSales.reduce((sum, s) => sum + toNum(s.amount, 0), 0);
+    const totalPaid = validSales.reduce((sum, s) => {
+      const p = computePaymentFields({
+        amount: s.amount,
+        amountPaid: s.amountPaid,
+        status: s.status,
+        fallbackPaid: s.status === 'Paid' ? s.amount : 0,
+      });
+      return sum + p.amountPaid;
+    }, 0);
+    const totalRemaining = validSales.reduce((sum, s) => {
+      const p = computePaymentFields({
+        amount: s.amount,
+        amountPaid: s.amountPaid,
+        status: s.status,
+        fallbackPaid: s.status === 'Paid' ? s.amount : 0,
+      });
+      return sum + p.remaining;
+    }, 0);
+
     const todaySales = validSales
       .filter((s) => formatMogadishuDateTime(s.createdAt).date === todayMogadishu)
-      .reduce((sum, s) => sum + Number(s.amount || 0), 0);
+      .reduce((sum, s) => sum + toNum(s.amount, 0), 0);
 
     return res.status(200).json({
       success: true,
       message: 'Sales fetched successfully',
       stats: {
         totalSales,
+        totalPaid,
+        totalRemaining,
         todaySales,
         invoicesCount: docs.length,
       },
@@ -279,7 +372,6 @@ exports.updateSale = async (req, res) => {
     }
 
     const existing = await Sale.findById(docId);
-
     if (!existing) {
       return res.status(404).json({
         success: false,
@@ -299,22 +391,17 @@ exports.updateSale = async (req, res) => {
     }
 
     if (value.quantity !== undefined) {
-      existing.quantity = Number(value.quantity);
+      existing.quantity = toNum(value.quantity, existing.quantity);
     }
 
     if (value.unitPrice !== undefined) {
-      existing.unitPrice = Number(value.unitPrice);
+      existing.unitPrice = toNum(value.unitPrice, existing.unitPrice);
     }
 
-    // AUTO CALCULATE AMOUNT
-    if (
-      value.quantity !== undefined ||
-      value.unitPrice !== undefined
-    ) {
-      existing.amount =
-        Number(existing.quantity) * Number(existing.unitPrice);
+    if (value.quantity !== undefined || value.unitPrice !== undefined) {
+      existing.amount = round2(toNum(existing.quantity) * toNum(existing.unitPrice));
     } else if (value.amount !== undefined) {
-      existing.amount = Number(value.amount);
+      existing.amount = round2(value.amount);
     }
 
     if (value.method !== undefined) {
@@ -329,9 +416,23 @@ exports.updateSale = async (req, res) => {
       existing.note = String(value.note || '').trim();
     }
 
-    if (value.status !== undefined && ALLOWED_STATUSES.includes(value.status)) {
-      existing.status = value.status;
-    }
+    const nextStatus =
+      value.status !== undefined && ALLOWED_STATUSES.includes(value.status)
+        ? value.status
+        : existing.status;
+
+    const payment = computePaymentFields({
+      amount: existing.amount,
+      amountPaid:
+        value.amountPaid !== undefined ? value.amountPaid : existing.amountPaid,
+      status: nextStatus,
+      fallbackPaid: nextStatus === 'Paid' ? existing.amount : existing.amountPaid,
+    });
+
+    existing.amount = payment.amount;
+    existing.amountPaid = payment.amountPaid;
+    existing.remaining = payment.remaining;
+    existing.status = payment.status;
 
     const updatedDoc = await existing.save();
 
@@ -340,7 +441,6 @@ exports.updateSale = async (req, res) => {
       message: 'Sale updated successfully',
       result: formatSaleResponse(updatedDoc, false),
     });
-
   } catch (err) {
     if (err?.name === 'ValidationError') {
       return res.status(400).json({
@@ -348,9 +448,7 @@ exports.updateSale = async (req, res) => {
         message: err.message,
       });
     }
-
     console.error(err);
-
     return res.status(500).json({
       success: false,
       message: 'Error updating Sale',
