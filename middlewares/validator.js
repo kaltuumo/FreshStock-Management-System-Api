@@ -1,101 +1,84 @@
-
 const Joi = require('joi');
 
-const objectIdOrEmpty = Joi.string()
-  .pattern(/^[0-9a-fA-F]{24}$/)
-  .allow('', null);
-
-// ==================== USERS ====================
+const objectIdOrEmpty = Joi.string().pattern(/^[0-9a-fA-F]{24}$/).allow('', null);
 
 exports.createUserSchema = Joi.object({
-  fullname: Joi.string().min(3).max(100).required(),
-  email: Joi.string().email().required(),
-  password: Joi.string().min(6).required(),
-  phone: Joi.string().min(7).max(20).required(),
-  role: Joi.string()
-    .valid('Super Admin', 'Admin', 'Manager', 'Staff', 'Accountant')
-    .default('Staff'),
-  status: Joi.string().valid('Active', 'Inactive').default('Active')
+    fullname: Joi.string().min(3).max(100).required(),
+    email: Joi.string().email().required(),
+    password: Joi.string().min(6).required(),
+    phone: Joi.string().min(7).max(20).required(),
+    role: Joi.string().valid('Super Admin', 'Admin', 'Manager', 'Staff', 'Accountant').default('Staff'),
+    status: Joi.string().valid('Active', 'Inactive').default('Active')
 });
 
 exports.updateUserSchema = Joi.object({
-  fullname: Joi.string().min(3).max(100),
-  email: Joi.string().email(),
-  password: Joi.string().min(6),
-  phone: Joi.string().min(7).max(20),
-  role: Joi.string()
-    .valid('Super Admin', 'Admin', 'Manager', 'Staff', 'Accountant'),
-  status: Joi.string().valid('Active', 'Inactive')
+    fullname: Joi.string().min(3).max(100),
+    email: Joi.string().email(),
+    password: Joi.string().min(6),
+    phone: Joi.string().min(7).max(20),
+    role: Joi.string().valid('Super Admin', 'Admin', 'Manager', 'Staff', 'Accountant'),
+    status: Joi.string().valid('Active', 'Inactive')
 }).min(1);
 
-// ==================== SUPPLIERS ====================
-
 exports.createSupplierSchema = Joi.object({
-  fullname: Joi.string().min(2).max(100).required(),
-  companyName: Joi.string().allow('', null).max(100),
-  phone: Joi.string().min(7).max(20).required(),
-  email: Joi.string().email().allow('', null),
-  address: Joi.string().allow('', null).max(200),
-  status: Joi.string().valid('Active', 'Inactive').default('Active')
+    fullname: Joi.string().min(2).max(100).required(),
+    companyName: Joi.string().allow('', null).max(100),
+    phone: Joi.string().min(7).max(20).required(),
+    email: Joi.string().email().allow('', null),
+    address: Joi.string().allow('', null).max(200),
+    status: Joi.string().valid('Active', 'Inactive').default('Active')
 });
 
 exports.updateSupplierSchema = Joi.object({
-  fullname: Joi.string().min(2).max(100),
-  companyName: Joi.string().allow('', null).max(100),
-  phone: Joi.string().min(7).max(20),
-  email: Joi.string().email().allow('', null),
-  address: Joi.string().allow('', null).max(200),
-  status: Joi.string().valid('Active', 'Inactive')
+    fullname: Joi.string().min(2).max(100),
+    companyName: Joi.string().allow('', null).max(100),
+    phone: Joi.string().min(7).max(20),
+    email: Joi.string().email().allow('', null),
+    address: Joi.string().allow('', null).max(200),
+    status: Joi.string().valid('Active', 'Inactive')
 }).min(1);
 
-// ==================== CUSTOMERS ====================
-
 exports.createCustomerSchema = Joi.object({
-  fullname: Joi.string().min(2).max(100).required(),
-  phone: Joi.string().min(7).max(20).required(),
-  email: Joi.string().email().allow('', null),
-  address: Joi.string().allow('', null).max(200),
-  status: Joi.string().valid('Active', 'Inactive').default('Active')
+    fullname: Joi.string().min(2).max(100).required(),
+    phone: Joi.string().min(7).max(20).required(),
+    email: Joi.string().email().allow('', null),
+    address: Joi.string().allow('', null).max(200),
+    status: Joi.string().valid('Active', 'Inactive').default('Active')
 });
 
 exports.updateCustomerSchema = Joi.object({
-  fullname: Joi.string().min(2).max(100),
-  phone: Joi.string().min(7).max(20),
-  email: Joi.string().email().allow('', null),
-  address: Joi.string().allow('', null).max(200),
-  status: Joi.string().valid('Active', 'Inactive')
+    fullname: Joi.string().min(2).max(100),
+    phone: Joi.string().min(7).max(20),
+    email: Joi.string().email().allow('', null),
+    address: Joi.string().allow('', null).max(200),
+    status: Joi.string().valid('Active', 'Inactive')
 }).min(1);
 
-// ==================== STOCK IN ====================
-
 exports.createStockInSchema = Joi.object({
-  itemName: Joi.string().min(2).max(150).required(),
-  itemCode: Joi.string().min(2).max(50).required(),
-  category: Joi.string().min(2).max(100).required(),
-  supplierId: objectIdOrEmpty,
-  quantity: Joi.number().min(1).required(),
-  unitPrice: Joi.number().min(0).required(),
-  unit: Joi.string().default('pcs'),
-  expiryDate: Joi.date().allow('', null),
-  note: Joi.string().allow('', null).max(300),
-  status: Joi.string().valid('Completed', 'Pending').default('Completed')
+    itemName: Joi.string().min(2).max(150).required(),
+    itemCode: Joi.string().min(2).max(50).required(),
+    category: Joi.string().min(2).max(100).required(),
+    supplierId: objectIdOrEmpty,
+    quantity: Joi.number().min(1).required(),
+    unitPrice: Joi.number().min(0).required(),
+    unit: Joi.string().default('pcs'),
+    expiryDate: Joi.date().allow('', null),
+    note: Joi.string().allow('', null).max(300),
+    status: Joi.string().valid('Completed', 'Pending').default('Completed')
 });
 
 exports.updateStockInSchema = Joi.object({
-  itemName: Joi.string().min(2).max(150),
-  itemCode: Joi.string().min(2).max(50),
-  category: Joi.string().min(2).max(100),
-  supplierId: objectIdOrEmpty,
-  quantity: Joi.number().min(1),
-  unitPrice: Joi.number().min(0),
-  unit: Joi.string(),
-  expiryDate: Joi.date().allow('', null),
-  note: Joi.string().allow('', null).max(300),
-  status: Joi.string().valid('Completed', 'Pending')
+    itemName: Joi.string().min(2).max(150),
+    itemCode: Joi.string().min(2).max(50),
+    category: Joi.string().min(2).max(100),
+    supplierId: objectIdOrEmpty,
+    quantity: Joi.number().min(1),
+    unitPrice: Joi.number().min(0),
+    unit: Joi.string(),
+    expiryDate: Joi.date().allow('', null),
+    note: Joi.string().allow('', null).max(300),
+    status: Joi.string().valid('Completed', 'Pending')
 }).min(1);
-
-// ==================== STOCK OUT ====================
-
 exports.createStockOutSchema = Joi.object({
   itemName: Joi.string().min(2).max(150).required(),
   itemCode: Joi.string().min(2).max(50).required(),
@@ -106,9 +89,7 @@ exports.createStockOutSchema = Joi.object({
   amountPaid: Joi.number().min(0).optional(),
   remaining: Joi.number().min(0).optional(),
   unit: Joi.string().default('pcs'),
-  paymentStatus: Joi.string()
-    .valid('Paid', 'Pending', 'Partial')
-    .default('Paid'),
+  paymentStatus: Joi.string().valid('Paid', 'Pending', 'Partial').default('Paid'),
   note: Joi.string().allow('', null).max(300),
 });
 
@@ -126,51 +107,44 @@ exports.updateStockOutSchema = Joi.object({
   note: Joi.string().allow('', null).max(300),
 }).min(1);
 
-// ==================== EXPENSES ====================
 
 exports.createExpenseSchema = Joi.object({
-  title: Joi.string().min(2).max(150).required(),
-  category: Joi.string().min(2).max(100).required(),
-  amount: Joi.number().min(0.01).required(),
-  paymentMethod: Joi.string()
-    .valid('Cash', 'EVC Plus', 'Bank', 'Other')
-    .default('Cash'),
-  note: Joi.string().allow('', null).max(300),
-  status: Joi.string().valid('Paid', 'Pending').default('Paid')
+    title: Joi.string().min(2).max(150).required(),
+    category: Joi.string().min(2).max(100).required(),
+    amount: Joi.number().min(0.01).required(),
+    paymentMethod: Joi.string().valid('Cash', 'EVC Plus', 'Bank', 'Other').default('Cash'),
+    note: Joi.string().allow('', null).max(300),
+    status: Joi.string().valid('Paid', 'Pending').default('Paid')
 });
 
 exports.updateExpenseSchema = Joi.object({
-  title: Joi.string().min(2).max(150),
-  category: Joi.string().min(2).max(100),
-  amount: Joi.number().min(0.01),
-  paymentMethod: Joi.string().valid('Cash', 'EVC Plus', 'Bank', 'Other'),
-  note: Joi.string().allow('', null).max(300),
-  status: Joi.string().valid('Paid', 'Pending')
+    title: Joi.string().min(2).max(150),
+    category: Joi.string().min(2).max(100),
+    amount: Joi.number().min(0.01),
+    paymentMethod: Joi.string().valid('Cash', 'EVC Plus', 'Bank', 'Other'),
+    note: Joi.string().allow('', null).max(300),
+    status: Joi.string().valid('Paid', 'Pending')
 }).min(1);
 
-// ==================== PROFIT & LOSS ====================
-
 exports.createProfitLossSchema = Joi.object({
-  periodName: Joi.string().min(2).max(100).required(),
-  startDate: Joi.date().required(),
-  endDate: Joi.date().required(),
-  totalRevenue: Joi.number().min(0).default(0),
-  totalCostOfGoods: Joi.number().min(0).default(0),
-  totalExpenses: Joi.number().min(0).default(0),
-  note: Joi.string().allow('', null).max(300)
+    periodName: Joi.string().min(2).max(100).required(),
+    startDate: Joi.date().required(),
+    endDate: Joi.date().required(),
+    totalRevenue: Joi.number().min(0).default(0),
+    totalCostOfGoods: Joi.number().min(0).default(0),
+    totalExpenses: Joi.number().min(0).default(0),
+    note: Joi.string().allow('', null).max(300)
 });
 
 exports.updateProfitLossSchema = Joi.object({
-  periodName: Joi.string().min(2).max(100),
-  startDate: Joi.date(),
-  endDate: Joi.date(),
-  totalRevenue: Joi.number().min(0),
-  totalCostOfGoods: Joi.number().min(0),
-  totalExpenses: Joi.number().min(0),
-  note: Joi.string().allow('', null).max(300)
+    periodName: Joi.string().min(2).max(100),
+    startDate: Joi.date(),
+    endDate: Joi.date(),
+    totalRevenue: Joi.number().min(0),
+    totalCostOfGoods: Joi.number().min(0),
+    totalExpenses: Joi.number().min(0),
+    note: Joi.string().allow('', null).max(300)
 }).min(1);
-
-// ==================== RETURNS ====================
 
 exports.createReturnSchema = Joi.object({
   returnNo: Joi.string().trim().min(2).max(40).optional(),
@@ -185,7 +159,9 @@ exports.createReturnSchema = Joi.object({
     .max(150)
     .required(),
 
-  qty: Joi.number().min(1).required(),
+  qty: Joi.number()
+    .min(1)
+    .required(),
 
   date: Joi.string()
     .trim()
@@ -236,8 +212,6 @@ exports.updateReturnSchema = Joi.object({
     .max(300),
 }).min(1);
 
-// ==================== SALES ====================
-
 exports.createSaleSchema = Joi.object({
   invoice: Joi.string().trim().min(3).max(40).optional(),
   customer: Joi.string().trim().min(2).max(120).required(),
@@ -249,9 +223,7 @@ exports.createSaleSchema = Joi.object({
   method: Joi.string().valid('Cash', 'Mobile', 'Card').default('Cash'),
   items: Joi.string().trim().min(1).max(300).default('Avocado Stock'),
   note: Joi.string().allow('', null).max(300),
-  status: Joi.string()
-    .valid('Paid', 'Partial', 'Pending', 'Cancelled')
-    .default('Paid'),
+  status: Joi.string().valid('Paid', 'Partial', 'Pending', 'Cancelled').default('Paid'),
 });
 
 exports.updateSaleSchema = Joi.object({
@@ -264,21 +236,14 @@ exports.updateSaleSchema = Joi.object({
   method: Joi.string().valid('Cash', 'Mobile', 'Card'),
   items: Joi.string().trim().min(1).max(300),
   note: Joi.string().allow('', null).max(300),
-  status: Joi.string()
-    .valid('Paid', 'Partial', 'Pending', 'Cancelled'),
+  status: Joi.string().valid('Paid', 'Partial', 'Pending', 'Cancelled'),
 }).min(1);
-
-// ==================== STOCK ADJUSTMENTS ====================
 
 exports.createStockAdjustmentSchema = Joi.object({
   product: Joi.string().trim().min(2).max(150).required(),
   type: Joi.string().valid('Increase', 'Decrease').required(),
   qty: Joi.number().required(),
-  reason: Joi.string()
-    .trim()
-    .allow('', null)
-    .max(200)
-    .default('Stock count'),
+  reason: Joi.string().trim().allow('', null).max(200).default('Stock count'),
   date: Joi.string().trim().allow('', null).max(50),
   note: Joi.string().trim().allow('', null).max(300),
 });
@@ -292,7 +257,29 @@ exports.updateStockAdjustmentSchema = Joi.object({
   note: Joi.string().trim().allow('', null).max(300),
 }).min(1);
 
-// ==================== CATEGORIES ====================
+exports.createReturnSchema = Joi.object({
+  returnNo: Joi.string().trim().min(2).max(40).optional(),
+  type: Joi.string().valid('Customer', 'Supplier').default('Customer'),
+  product: Joi.string().trim().min(2).max(150).required(),
+  qty: Joi.number().min(1).required(),
+  date: Joi.string().trim().allow('', null).max(50),
+  status: Joi.string()
+    .valid('Pending', 'Approved', 'Cancelled')
+    .default('Pending'),
+  reason: Joi.string().trim().allow('', null).max(200),
+  note: Joi.string().trim().allow('', null).max(300),
+});
+
+exports.updateReturnSchema = Joi.object({
+  type: Joi.string().valid('Customer', 'Supplier'),
+  product: Joi.string().trim().min(2).max(150),
+  qty: Joi.number().min(1),
+  date: Joi.string().trim().allow('', null).max(50),
+  status: Joi.string().valid('Pending', 'Approved', 'Cancelled'),
+  reason: Joi.string().trim().allow('', null).max(200),
+  note: Joi.string().trim().allow('', null).max(300),
+}).min(1);
+
 
 exports.createCategorySchema = Joi.object({
   name: Joi.string().trim().min(2).max(100).required(),
