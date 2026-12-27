@@ -1,291 +1,411 @@
+const mongoose = require('mongoose');
 const StockOut = require('../models/stockOutModels');
-const { createStockOutSchema, updateStockOutSchema } = require('../middlewares/validator');
+const {
+  createStockOutSchema,
+  updateStockOutSchema,
+} = require('../middlewares/validator');
+
+const ALLOWED_STATUSES = ['Paid', 'Partial', 'Pending'];
+
+const toNum = (val, fb = 0) => {
+  const n = Number(val);
+  return Number.isFinite(n) ? n : fb;
+};
+
+const round2 = (val) => Number(toNum(val, 0).toFixed(2));
+
+const computePaymentFields = ({
+  quantity,
+  unitPrice,
+  amountPaid,
+  paymentStatus,
+  fallbackPaid = 0,
+}) => {
+  const required = Math.max(0, round2(toNum(quantity, 0) * toNum(unitPrice, 0)));
+  const rawStatus = ALLOWED_STATUSES.includes(paymentStatus)
+    ? paymentStatus
+    : 'Paid';
+
+  let paid = fallbackPaid;
+  if (amountPaid !== undefined && amountPaid !== null && amountPaid !== '') {
+    paid = Math.max(0, Math.min(required, round2(amountPaid)));
+  } else if (rawStatus === 'Paid') {
+    paid = required;
+  } else if (rawStatus === 'Pending') {
+    paid = 0;
+  } else if (rawStatus === 'Partial') {
+    paid = Math.max(0, Math.min(required, round2(fallbackPaid)));
+  }
+
+  let finalStatus = rawStatus;
+  if (required > 0 && paid >= required) {
+    paid = required;
+    finalStatus = 'Paid';
+  } else if (paid > 0 && paid < required) {
+    finalStatus = 'Partial';
+  } else {
+    paid = 0;
+    finalStatus = 'Pending';
+  }
+
+  const remaining = Math.max(0, round2(required - paid));
+
+  return {
+    totalAmount: required,
+    amountPaid: paid,
+    remaining,
+    paymentStatus: finalStatus,
+  };
+};
 
 // Helper: Format date/time for Somalia timezone (Africa/Mogadishu)
 const formatMogadishuDateTime = (dateValue) => {
-    const dateObj = new Date(dateValue);
-    const date = new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'Africa/Mogadishu'
-    }).format(dateObj);
-    const time = new Intl.DateTimeFormat('en-GB', {
-        timeZone: 'Africa/Mogadishu',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: false
-    }).format(dateObj);
-    return { date, time };
+  if (!dateValue) return { date: null, time: null, displayDate: null };
+  const dateObj = new Date(dateValue);
+
+  const date = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Mogadishu',
+  }).format(dateObj);
+
+  const time = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Africa/Mogadishu',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).format(dateObj);
+
+  const displayDate = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Africa/Mogadishu',
+    month: 'short',
+    day: '2-digit',
+    year: 'numeric',
+  }).format(dateObj);
+
+  return { date, time, displayDate };
+};
+
+const formatStockOutResponse = (doc, includeCreated = true) => {
+  const created = formatMogadishuDateTime(doc.createdAt);
+  const updated = formatMogadishuDateTime(doc.updatedAt);
+
+  const payment = computePaymentFields({
+    quantity: doc.quantity,
+    unitPrice: doc.unitPrice,
+    amountPaid: doc.amountPaid,
+    paymentStatus: doc.paymentStatus,
+    fallbackPaid: doc.paymentStatus === 'Paid' ? doc.totalAmount : 0,
+  });
+
+  const base = {
+    _id: doc._id,
+    itemName: doc.itemName,
+    itemCode: doc.itemCode,
+    customerId: doc.customerId,
+    quantity: toNum(doc.quantity, 0),
+    unitPrice: toNum(doc.unitPrice, 0),
+    totalAmount: payment.totalAmount,
+    required: payment.totalAmount,
+    amountPaid: payment.amountPaid,
+    paid: payment.amountPaid,
+    remaining: payment.remaining,
+    unit: doc.unit || 'pcs',
+    paymentStatus: payment.paymentStatus,
+    note: doc.note || '',
+    date: created.displayDate,
+    updateDate: updated.date,
+    updateTime: updated.time,
+  };
+
+  if (includeCreated) {
+    return {
+      ...base,
+      createdDate: created.date,
+      createdTime: created.time,
+    };
+  }
+
+  return base;
 };
 
 exports.createStockOut = async (req, res) => {
-    const {
-        itemName,
-        itemCode,
-        customerId,
-        quantity,
-        unitPrice,
-        unit,
-        paymentStatus,
-        amountPaid,
-        note
-    } = req.body;
+  try {
+    const rawCustomerId = req.body.customerId;
+    const validCustomerId =
+      rawCustomerId && mongoose.Types.ObjectId.isValid(String(rawCustomerId))
+        ? String(rawCustomerId)
+        : null;
 
-    try {
-        const { error } = createStockOutSchema.validate({
-            itemName,
-            itemCode,
-            customerId,
-            quantity,
-            unitPrice,
-            unit,
-            paymentStatus,
-            amountPaid,
-            note
-        });
+    const payload = {
+      itemName: String(req.body.itemName || '').trim(),
+      itemCode: String(req.body.itemCode || '').trim(),
+      customerId: validCustomerId,
+      quantity: toNum(req.body.quantity, 0),
+      unitPrice: toNum(req.body.unitPrice, 0),
+      unit: req.body.unit ? String(req.body.unit).trim() : 'pcs',
+      paymentStatus: ALLOWED_STATUSES.includes(req.body.paymentStatus)
+        ? req.body.paymentStatus
+        : 'Paid',
+      amountPaid:
+        req.body.amountPaid !== undefined && req.body.amountPaid !== ''
+          ? toNum(req.body.amountPaid, 0)
+          : undefined,
+      note: req.body.note !== undefined ? String(req.body.note).trim() : '',
+    };
 
-        if (error) {
-            return res.status(401).json({
-                success: false,
-                message: error.details[0].message
-            });
-        }
+    const { error, value } = createStockOutSchema.validate(payload, {
+      allowUnknown: true,
+      stripUnknown: true,
+    });
 
-        const newDoc = new StockOut({
-            itemName,
-            itemCode,
-            customerId: customerId || null,
-            quantity,
-            unitPrice,
-            unit,
-            paymentStatus,
-            amountPaid,
-            note
-        });
-
-        const savedDoc = await newDoc.save();
-
-        const created = formatMogadishuDateTime(savedDoc.createdAt);
-        const updated = formatMogadishuDateTime(savedDoc.updatedAt);
-
-        res.status(201).json({
-            success: true,
-            message: 'StockOut has been created',
-            result: {
-                _id: savedDoc._id,
-                itemName: savedDoc.itemName,
-                itemCode: savedDoc.itemCode,
-                customerId: savedDoc.customerId,
-                quantity: savedDoc.quantity,
-                unitPrice: savedDoc.unitPrice,
-                totalAmount: savedDoc.totalAmount,
-                amountPaid: savedDoc.amountPaid,
-                remaining: savedDoc.remaining,
-                unit: savedDoc.unit,
-                paymentStatus: savedDoc.paymentStatus,
-                note: savedDoc.note,
-                createdDate: created.date,
-                createdTime: created.time,
-                updateDate: updated.date,
-                updateTime: updated.time
-            }
-        });
-    } catch (err) {
-        console.log(err);
-        res.status(500).json({
-            success: false,
-            message: 'Internal Server Error'
-        });
+    if (error) {
+      return res.status(400).json({
+        success: false,
+        message: error.details[0].message,
+      });
     }
+
+    const payment = computePaymentFields({
+      quantity: value.quantity,
+      unitPrice: value.unitPrice,
+      amountPaid: value.amountPaid,
+      paymentStatus: value.paymentStatus,
+      fallbackPaid: 0,
+    });
+
+    const newDoc = new StockOut({
+      itemName: value.itemName,
+      itemCode: value.itemCode,
+      customerId: value.customerId || null,
+      quantity: value.quantity,
+      unitPrice: value.unitPrice,
+      totalAmount: payment.totalAmount,
+      amountPaid: payment.amountPaid,
+      remaining: payment.remaining,
+      unit: value.unit || 'pcs',
+      paymentStatus: payment.paymentStatus,
+      note: value.note || '',
+    });
+
+    const savedDoc = await newDoc.save();
+
+    return res.status(201).json({
+      success: true,
+      message: 'StockOut has been created',
+      result: formatStockOutResponse(savedDoc, true),
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal Server Error',
+    });
+  }
 };
 
 exports.getStockOuts = async (req, res) => {
-    try {
-        const docs = await StockOut.find().sort({ createdAt: -1 });
+  try {
+    const docs = await StockOut.find().sort({ createdAt: -1 });
+    const formattedDocs = docs.map((doc) => formatStockOutResponse(doc, true));
 
-        const formattedDocs = docs.map((doc) => {
-            const created = formatMogadishuDateTime(doc.createdAt);
-            const updated = formatMogadishuDateTime(doc.updatedAt);
+    const stats = formattedDocs.reduce(
+      (acc, r) => {
+        acc.totalQuantity += toNum(r.quantity, 0);
+        acc.totalRevenue += toNum(r.totalAmount, 0);
+        acc.totalPaid += toNum(r.amountPaid, 0);
+        acc.totalRemaining += toNum(r.remaining, 0);
+        return acc;
+      },
+      {
+        totalRecords: formattedDocs.length,
+        totalQuantity: 0,
+        totalRevenue: 0,
+        totalPaid: 0,
+        totalRemaining: 0,
+      }
+    );
 
-            return {
-                _id: doc._id,
-                itemName: doc.itemName,
-                itemCode: doc.itemCode,
-                customerId: doc.customerId,
-                quantity: doc.quantity,
-                unitPrice: doc.unitPrice,
-                totalAmount: doc.totalAmount,
-                amountPaid: doc.amountPaid,
-                remaining: doc.remaining,
-                unit: doc.unit,
-                paymentStatus: doc.paymentStatus,
-                note: doc.note,
-                createdDate: created.date,
-                createdTime: created.time,
-                updateDate: updated.date,
-                updateTime: updated.time
-            };
-        });
-
-        res.status(200).json({
-            success: true,
-            message: 'StockOuts fetched successfully',
-            data: formattedDocs
-        });
-    } catch (err) {
-        console.log(err);
-        res.status(500).json({
-            success: false,
-            message: 'Error fetching StockOuts'
-        });
-    }
+    return res.status(200).json({
+      success: true,
+      message: 'StockOuts fetched successfully',
+      stats,
+      data: formattedDocs,
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({
+      success: false,
+      message: 'Error fetching StockOuts',
+    });
+  }
 };
 
 exports.updateStockOut = async (req, res) => {
-    const {
-        itemName,
-        itemCode,
-        customerId,
-        quantity,
-        unitPrice,
-        unit,
-        paymentStatus,
-        amountPaid,
-        note
-    } = req.body;
+  const docId = String(req.params.id || '').trim();
+  if (!mongoose.Types.ObjectId.isValid(docId)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid StockOut ID',
+    });
+  }
 
-    const docId = req.params.id;
-
-    try {
-        const { error } = updateStockOutSchema.validate(req.body);
-        if (error) {
-            return res.status(401).json({
-                success: false,
-                message: error.details[0].message
-            });
-        }
-
-        const existing = await StockOut.findById(docId);
-        if (!existing) {
-            return res.status(404).json({
-                success: false,
-                message: 'StockOut not found'
-            });
-        }
-
-        if (itemName !== undefined) existing.itemName = itemName;
-        if (itemCode !== undefined) existing.itemCode = itemCode;
-        if (customerId !== undefined) existing.customerId = customerId === '' ? null : customerId;
-        if (quantity !== undefined) existing.quantity = quantity;
-        if (unitPrice !== undefined) existing.unitPrice = unitPrice;
-        if (unit !== undefined) existing.unit = unit;
-        if (paymentStatus !== undefined) existing.paymentStatus = paymentStatus;
-        if (amountPaid !== undefined) existing.amountPaid = amountPaid;
-        if (note !== undefined) existing.note = note;
-
-        const updatedDoc = await existing.save();
-        const updated = formatMogadishuDateTime(updatedDoc.updatedAt);
-
-        res.status(200).json({
-            success: true,
-            message: 'StockOut updated successfully',
-            result: {
-                _id: updatedDoc._id,
-                itemName: updatedDoc.itemName,
-                itemCode: updatedDoc.itemCode,
-                customerId: updatedDoc.customerId,
-                quantity: updatedDoc.quantity,
-                unitPrice: updatedDoc.unitPrice,
-                totalAmount: updatedDoc.totalAmount,
-                amountPaid: updatedDoc.amountPaid,
-                remaining: updatedDoc.remaining,
-                unit: updatedDoc.unit,
-                paymentStatus: updatedDoc.paymentStatus,
-                note: updatedDoc.note,
-                updateDate: updated.date,
-                updateTime: updated.time
-            }
-        });
-    } catch (err) {
-        console.log(err);
-        res.status(500).json({
-            success: false,
-            message: 'Error updating StockOut'
-        });
+  try {
+    const body = { ...req.body };
+    if (body.customerId === '') {
+      body.customerId = null;
     }
+
+    const { error, value } = updateStockOutSchema.validate(body, {
+      allowUnknown: true,
+      stripUnknown: true,
+    });
+
+    if (error) {
+      return res.status(400).json({
+        success: false,
+        message: error.details[0].message,
+      });
+    }
+
+    const existing = await StockOut.findById(docId);
+    if (!existing) {
+      return res.status(404).json({
+        success: false,
+        message: 'StockOut not found',
+      });
+    }
+
+    if (value.itemName !== undefined) existing.itemName = value.itemName;
+    if (value.itemCode !== undefined) existing.itemCode = value.itemCode;
+    if (value.customerId !== undefined) {
+      existing.customerId =
+        value.customerId && mongoose.Types.ObjectId.isValid(String(value.customerId))
+          ? value.customerId
+          : null;
+    }
+    if (value.quantity !== undefined) existing.quantity = toNum(value.quantity, existing.quantity);
+    if (value.unitPrice !== undefined) existing.unitPrice = toNum(value.unitPrice, existing.unitPrice);
+    if (value.unit !== undefined) existing.unit = value.unit;
+    if (value.note !== undefined) existing.note = value.note;
+
+    const nextStatus =
+      value.paymentStatus !== undefined && ALLOWED_STATUSES.includes(value.paymentStatus)
+        ? value.paymentStatus
+        : existing.paymentStatus;
+
+    const payment = computePaymentFields({
+      quantity: existing.quantity,
+      unitPrice: existing.unitPrice,
+      amountPaid:
+        value.amountPaid !== undefined ? value.amountPaid : existing.amountPaid,
+      paymentStatus: nextStatus,
+      fallbackPaid:
+        nextStatus === 'Paid' ? existing.totalAmount : existing.amountPaid,
+    });
+
+    existing.totalAmount = payment.totalAmount;
+    existing.amountPaid = payment.amountPaid;
+    existing.remaining = payment.remaining;
+    existing.paymentStatus = payment.paymentStatus;
+
+    const updatedDoc = await existing.save();
+
+    return res.status(200).json({
+      success: true,
+      message: 'StockOut updated successfully',
+      result: formatStockOutResponse(updatedDoc, false),
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({
+      success: false,
+      message: 'Error updating StockOut',
+    });
+  }
 };
 
 exports.deleteStockOut = async (req, res) => {
-    const docId = req.params.id;
+  const docId = String(req.params.id || '').trim();
+  if (!mongoose.Types.ObjectId.isValid(docId)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid StockOut ID',
+    });
+  }
 
-    try {
-        const result = await StockOut.findByIdAndDelete(docId);
-        if (!result) {
-            return res.status(404).json({
-                success: false,
-                message: 'StockOut not found'
-            });
-        }
-
-        res.status(200).json({
-            success: true,
-            message: 'StockOut deleted successfully'
-        });
-    } catch (err) {
-        console.log(err);
-        res.status(500).json({
-            success: false,
-            message: 'Error deleting StockOut'
-        });
+  try {
+    const result = await StockOut.findByIdAndDelete(docId);
+    if (!result) {
+      return res.status(404).json({
+        success: false,
+        message: 'StockOut not found',
+      });
     }
+
+    return res.status(200).json({
+      success: true,
+      message: 'StockOut deleted successfully',
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({
+      success: false,
+      message: 'Error deleting StockOut',
+    });
+  }
 };
 
 exports.getPendingStockOuts = async (req, res) => {
-    try {
-        const pending = await StockOut.find({ remaining: { $gt: 0 } });
-        res.status(200).json({
-            success: true,
-            message: 'Pending StockOuts fetched successfully',
-            data: pending
-        });
-    } catch (err) {
-        console.log(err);
-        res.status(500).json({
-            success: false,
-            message: 'Error fetching pending StockOuts'
-        });
-    }
+  try {
+    const pending = await StockOut.find({ remaining: { $gt: 0 } }).sort({
+      createdAt: -1,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Pending StockOuts fetched successfully',
+      data: pending.map((doc) => formatStockOutResponse(doc, true)),
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({
+      success: false,
+      message: 'Error fetching pending StockOuts',
+    });
+  }
 };
 
 exports.getStockOutStatistics = async (req, res) => {
-    try {
-        const totalRecords = await StockOut.countDocuments();
-        const agg = await StockOut.aggregate([
-            {
-                $group: {
-                    _id: null,
-                    totalQuantity: { $sum: '$quantity' },
-                    totalRevenue: { $sum: '$totalAmount' },
-                    totalPaid: { $sum: '$amountPaid' },
-                    totalRemaining: { $sum: '$remaining' }
-                }
-            }
-        ]);
-        res.status(200).json({
-            success: true,
-            message: 'StockOut statistics fetched successfully',
-            data: {
-                totalRecords,
-                totalQuantity: agg[0]?.totalQuantity || 0,
-                totalRevenue: agg[0]?.totalRevenue || 0,
-                totalPaid: agg[0]?.totalPaid || 0,
-                totalRemaining: agg[0]?.totalRemaining || 0
-            }
-        });
-    } catch (err) {
-        console.log(err);
-        res.status(500).json({
-            success: false,
-            message: 'Error fetching StockOut statistics'
-        });
-    }
+  try {
+    const totalRecords = await StockOut.countDocuments();
+    const agg = await StockOut.aggregate([
+      {
+        $group: {
+          _id: null,
+          totalQuantity: { $sum: '$quantity' },
+          totalRevenue: { $sum: '$totalAmount' },
+          totalPaid: { $sum: '$amountPaid' },
+          totalRemaining: { $sum: '$remaining' },
+        },
+      },
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      message: 'StockOut statistics fetched successfully',
+      data: {
+        totalRecords,
+        totalQuantity: agg[0]?.totalQuantity || 0,
+        totalRevenue: round2(agg[0]?.totalRevenue || 0),
+        totalPaid: round2(agg[0]?.totalPaid || 0),
+        totalRemaining: round2(agg[0]?.totalRemaining || 0),
+      },
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({
+      success: false,
+      message: 'Error fetching StockOut statistics',
+    });
+  }
 };

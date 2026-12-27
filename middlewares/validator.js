@@ -79,30 +79,34 @@ exports.updateStockInSchema = Joi.object({
     note: Joi.string().allow('', null).max(300),
     status: Joi.string().valid('Completed', 'Pending')
 }).min(1);
-
 exports.createStockOutSchema = Joi.object({
-    itemName: Joi.string().min(2).max(150).required(),
-    itemCode: Joi.string().min(2).max(50).required(),
-    customerId: objectIdOrEmpty,
-    quantity: Joi.number().min(1).required(),
-    unitPrice: Joi.number().min(0).required(),
-    unit: Joi.string().default('pcs'),
-    paymentStatus: Joi.string().valid('Paid', 'Pending', 'Partial').default('Paid'),
-    amountPaid: Joi.number().min(0).default(0),
-    note: Joi.string().allow('', null).max(300)
+  itemName: Joi.string().min(2).max(150).required(),
+  itemCode: Joi.string().min(2).max(50).required(),
+  customerId: objectIdOrEmpty,
+  quantity: Joi.number().min(1).required(),
+  unitPrice: Joi.number().min(0).required(),
+  totalAmount: Joi.number().min(0).optional(),
+  amountPaid: Joi.number().min(0).optional(),
+  remaining: Joi.number().min(0).optional(),
+  unit: Joi.string().default('pcs'),
+  paymentStatus: Joi.string().valid('Paid', 'Pending', 'Partial').default('Paid'),
+  note: Joi.string().allow('', null).max(300),
 });
 
 exports.updateStockOutSchema = Joi.object({
-    itemName: Joi.string().min(2).max(150),
-    itemCode: Joi.string().min(2).max(50),
-    customerId: objectIdOrEmpty,
-    quantity: Joi.number().min(1),
-    unitPrice: Joi.number().min(0),
-    unit: Joi.string(),
-    paymentStatus: Joi.string().valid('Paid', 'Pending', 'Partial'),
-    amountPaid: Joi.number().min(0),
-    note: Joi.string().allow('', null).max(300)
+  itemName: Joi.string().min(2).max(150),
+  itemCode: Joi.string().min(2).max(50),
+  customerId: objectIdOrEmpty,
+  quantity: Joi.number().min(1),
+  unitPrice: Joi.number().min(0),
+  totalAmount: Joi.number().min(0),
+  amountPaid: Joi.number().min(0),
+  remaining: Joi.number().min(0),
+  unit: Joi.string(),
+  paymentStatus: Joi.string().valid('Paid', 'Pending', 'Partial'),
+  note: Joi.string().allow('', null).max(300),
 }).min(1);
+
 
 exports.createExpenseSchema = Joi.object({
     title: Joi.string().min(2).max(150).required(),
