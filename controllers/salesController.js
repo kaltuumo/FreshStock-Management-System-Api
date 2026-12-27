@@ -250,15 +250,18 @@ exports.getSaleById = async (req, res) => {
 
 exports.updateSale = async (req, res) => {
   const docId = String(req.params.id || '').trim();
+
   if (!mongoose.Types.ObjectId.isValid(docId)) {
     return res.status(400).json({ success: false, message: 'Invalid sale ID' });
   }
 
   try {
     const body = { ...req.body };
+
     if (body.method !== undefined) {
       body.method = normalizeMethod(body.method);
     }
+
     if (body.customerId === '' || body.customerId === undefined) {
       body.customerId = null;
     }
@@ -267,6 +270,7 @@ exports.updateSale = async (req, res) => {
       allowUnknown: true,
       stripUnknown: true,
     });
+
     if (error) {
       return res.status(400).json({
         success: false,
@@ -275,6 +279,7 @@ exports.updateSale = async (req, res) => {
     }
 
     const existing = await Sale.findById(docId);
+
     if (!existing) {
       return res.status(404).json({
         success: false,
@@ -282,25 +287,48 @@ exports.updateSale = async (req, res) => {
       });
     }
 
-    if (value.customer !== undefined) existing.customer = String(value.customer).trim();
+    if (value.customer !== undefined) {
+      existing.customer = String(value.customer).trim();
+    }
+
     if (value.customerId !== undefined) {
       existing.customerId =
         value.customerId && mongoose.Types.ObjectId.isValid(String(value.customerId))
           ? value.customerId
           : null;
     }
-    if (value.quantity !== undefined) existing.quantity = Number(value.quantity);
-    if (value.unitPrice !== undefined) existing.unitPrice = Number(value.unitPrice);
-    if (value.amount !== undefined) {
-      existing.amount = Number(value.amount);
-    } else if (value.quantity !== undefined && value.unitPrice !== undefined) {
-      existing.amount = Number(value.quantity) * Number(value.unitPrice);
+
+    if (value.quantity !== undefined) {
+      existing.quantity = Number(value.quantity);
     }
+
+    if (value.unitPrice !== undefined) {
+      existing.unitPrice = Number(value.unitPrice);
+    }
+
+    // AUTO CALCULATE AMOUNT
+    if (
+      value.quantity !== undefined ||
+      value.unitPrice !== undefined
+    ) {
+      existing.amount =
+        Number(existing.quantity) * Number(existing.unitPrice);
+    } else if (value.amount !== undefined) {
+      existing.amount = Number(value.amount);
+    }
+
     if (value.method !== undefined) {
       existing.method = normalizeMethod(value.method) || 'Cash';
     }
-    if (value.items !== undefined) existing.items = String(value.items).trim();
-    if (value.note !== undefined) existing.note = String(value.note || '').trim();
+
+    if (value.items !== undefined) {
+      existing.items = String(value.items).trim();
+    }
+
+    if (value.note !== undefined) {
+      existing.note = String(value.note || '').trim();
+    }
+
     if (value.status !== undefined && ALLOWED_STATUSES.includes(value.status)) {
       existing.status = value.status;
     }
@@ -312,6 +340,7 @@ exports.updateSale = async (req, res) => {
       message: 'Sale updated successfully',
       result: formatSaleResponse(updatedDoc, false),
     });
+
   } catch (err) {
     if (err?.name === 'ValidationError') {
       return res.status(400).json({
@@ -319,7 +348,9 @@ exports.updateSale = async (req, res) => {
         message: err.message,
       });
     }
+
     console.error(err);
+
     return res.status(500).json({
       success: false,
       message: 'Error updating Sale',
