@@ -242,3 +242,18 @@ exports.updateReturnSchema = Joi.object({
   reason: Joi.string().trim().allow('', null).max(200),
   note: Joi.string().trim().allow('', null).max(300),
 }).min(1);
+
+
+exports.createCategorySchema = Joi.object({
+  name: Joi.string().trim().min(2).max(100).required(),
+  items: Joi.number().min(0).default(0),
+  image: Joi.string().trim().uri().allow('', null),
+  status: Joi.string().valid('Active', 'Inactive').default('Active'),
+});
+
+exports.updateCategorySchema = Joi.object({
+  name: Joi.string().trim().min(2).max(100),
+  items: Joi.number().min(0),
+  image: Joi.string().trim().uri().allow('', null),
+  status: Joi.string().valid('Active', 'Inactive'),
+}).min(1);
