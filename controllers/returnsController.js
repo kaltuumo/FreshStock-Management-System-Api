@@ -1,6 +1,8 @@
 const Return = require('../models/returnsModels');
 const { createReturnSchema, updateReturnSchema } = require('../middlewares/validator');
 
+const VALID_STATUSES = ['Pending', 'Approved', 'Cancelled'];
+
 const formatMogadishuDateTime = (dateValue) => {
   if (!dateValue) return { date: null, time: null };
   const dateObj = new Date(dateValue);
@@ -55,6 +57,28 @@ const generateReturnNo = async () => {
   return `RT-${String(count + 1).padStart(3, '0')}`;
 };
 
+const buildReturnsFilter = ({ search = '', type = '', status = '' }) => {
+  const filter = {};
+
+  if (type && ['Customer', 'Supplier'].includes(type)) {
+    filter.type = type;
+  }
+  if (status && VALID_STATUSES.includes(status)) {
+    filter.status = status;
+  }
+  if (search && String(search).trim()) {
+    const regex = new RegExp(String(search).trim(), 'i');
+    filter.$or = [
+      { returnNo: regex },
+      { product: regex },
+      { reason: regex },
+      { note: regex },
+    ];
+  }
+
+  return filter;
+};
+
 exports.createReturn = async (req, res) => {
   try {
     const payload = {
@@ -62,7 +86,10 @@ exports.createReturn = async (req, res) => {
       type: req.body.type || 'Customer',
       product: String(req.body.product || '').trim(),
       qty: Number(req.body.qty),
-      date: req.body.date !== undefined ? String(req.body.date).trim() : formatDisplayDate(new Date()),
+      date:
+        req.body.date !== undefined
+          ? String(req.body.date).trim()
+          : formatDisplayDate(new Date()),
       status: req.body.status || 'Pending',
       reason: req.body.reason !== undefined ? String(req.body.reason).trim() : '',
       note: req.body.note !== undefined ? String(req.body.note).trim() : '',
@@ -107,19 +134,7 @@ exports.createReturn = async (req, res) => {
 
 exports.getReturns = async (req, res) => {
   try {
-    const { search = '', type = '', status = '' } = req.query;
-    const filter = {};
-
-    if (type && ['Customer', 'Supplier'].includes(type)) {
-      filter.type = type;
-    }
-    if (status && ['Pending', 'Approved'].includes(status)) {
-      filter.status = status;
-    }
-    if (search && String(search).trim()) {
-      const regex = new RegExp(String(search).trim(), 'i');
-      filter.$or = [{ returnNo: regex }, { product: regex }, { reason: regex }];
-    }
+    const filter = buildReturnsFilter(req.query);
 
     const docs = await Return.find(filter).sort({ createdAt: -1 });
     const allDocs = await Return.find({}, { type: 1, status: 1 });
@@ -130,6 +145,7 @@ exports.getReturns = async (req, res) => {
       supplier: allDocs.filter((d) => d.type === 'Supplier').length,
       approved: allDocs.filter((d) => d.status === 'Approved').length,
       pending: allDocs.filter((d) => d.status === 'Pending').length,
+      cancelled: allDocs.filter((d) => d.status === 'Cancelled').length,
     };
 
     return res.status(200).json({
@@ -219,15 +235,7 @@ exports.deleteReturn = async (req, res) => {
 
 exports.exportReturnsCsv = async (req, res) => {
   try {
-    const { search = '', type = '', status = '' } = req.query;
-    const filter = {};
-
-    if (type && ['Customer', 'Supplier'].includes(type)) filter.type = type;
-    if (status && ['Pending', 'Approved'].includes(status)) filter.status = status;
-    if (search && String(search).trim()) {
-      const regex = new RegExp(String(search).trim(), 'i');
-      filter.$or = [{ returnNo: regex }, { product: regex }, { reason: regex }];
-    }
+    const filter = buildReturnsFilter(req.query);
 
     const docs = await Return.find(filter).sort({ createdAt: -1 });
     const rows = [
