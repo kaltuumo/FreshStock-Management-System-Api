@@ -145,6 +145,7 @@ exports.updateProfitLossSchema = Joi.object({
     totalExpenses: Joi.number().min(0),
     note: Joi.string().allow('', null).max(300)
 }).min(1);
+
 exports.createReturnSchema = Joi.object({
   returnNo: Joi.string().trim().min(2).max(40).optional(),
   type: Joi.string().valid('Customer', 'Supplier').default('Customer'),

@@ -167,7 +167,20 @@ exports.updateReturn = async (req, res) => {
   const docId = req.params.id;
 
   try {
-    const { error } = updateReturnSchema.validate(req.body);
+    const payload = { ...req.body };
+    if (payload.product !== undefined) payload.product = String(payload.product).trim();
+    if (payload.qty !== undefined) payload.qty = Number(payload.qty);
+    if (payload.date !== undefined && payload.date !== null) {
+      payload.date = String(payload.date).trim();
+    }
+    if (payload.reason !== undefined && payload.reason !== null) {
+      payload.reason = String(payload.reason).trim();
+    }
+    if (payload.note !== undefined && payload.note !== null) {
+      payload.note = String(payload.note).trim();
+    }
+
+    const { error } = updateReturnSchema.validate(payload);
     if (error) {
       return res.status(400).json({
         success: false,
@@ -183,14 +196,13 @@ exports.updateReturn = async (req, res) => {
       });
     }
 
-    const { type, product, qty, date, status, reason, note } = req.body;
-    if (type !== undefined) existing.type = type;
-    if (product !== undefined) existing.product = String(product).trim();
-    if (qty !== undefined) existing.qty = Number(qty);
-    if (date !== undefined) existing.date = String(date).trim();
-    if (status !== undefined) existing.status = status;
-    if (reason !== undefined) existing.reason = String(reason).trim();
-    if (note !== undefined) existing.note = String(note).trim();
+    if (payload.type !== undefined) existing.type = payload.type;
+    if (payload.product !== undefined) existing.product = payload.product;
+    if (payload.qty !== undefined) existing.qty = payload.qty;
+    if (payload.date !== undefined) existing.date = payload.date || '';
+    if (payload.status !== undefined) existing.status = payload.status;
+    if (payload.reason !== undefined) existing.reason = payload.reason || '';
+    if (payload.note !== undefined) existing.note = payload.note || '';
 
     const updatedDoc = await existing.save();
 
