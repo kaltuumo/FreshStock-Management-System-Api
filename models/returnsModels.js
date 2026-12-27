@@ -1,3 +1,4 @@
+
 const mongoose = require('mongoose');
 
 const returnSchema = new mongoose.Schema(
@@ -8,37 +9,44 @@ const returnSchema = new mongoose.Schema(
       trim: true,
       unique: true,
     },
+
     type: {
       type: String,
       enum: ['Customer', 'Supplier'],
       required: true,
       default: 'Customer',
     },
+
     product: {
       type: String,
       required: true,
       trim: true,
     },
+
     qty: {
       type: Number,
       required: true,
       min: 1,
     },
+
     date: {
       type: String,
       trim: true,
       default: '',
     },
+
     status: {
       type: String,
       enum: ['Pending', 'Approved', 'Cancelled'],
       default: 'Pending',
     },
+
     reason: {
       type: String,
       trim: true,
       default: '',
     },
+
     note: {
       type: String,
       trim: true,
