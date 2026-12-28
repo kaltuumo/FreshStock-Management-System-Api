@@ -146,8 +146,7 @@ exports.updateProfitLossSchema = Joi.object({
     totalCostOfGoods: Joi.number().min(0),
     totalExpenses: Joi.number().min(0),
     note: Joi.string().allow('', null).max(300)
-}).min(1);
- 
+}).min(1);// CREATE RETURN VALIDATION
 exports.createReturnSchema = Joi.object({
   returnNo: Joi.string()
     .trim()
@@ -169,7 +168,6 @@ exports.createReturnSchema = Joi.object({
     .min(1)
     .required(),
 
-  // Lacagta Return-ka
   refundAmount: Joi.number()
     .min(0)
     .default(0),
@@ -194,6 +192,8 @@ exports.createReturnSchema = Joi.object({
     .max(300),
 });
 
+
+// UPDATE RETURN VALIDATION
 exports.updateReturnSchema = Joi.object({
   type: Joi.string()
     .valid('Customer', 'Supplier'),
