@@ -1,4 +1,3 @@
-
 const mongoose = require('mongoose');
 
 const returnSchema = new mongoose.Schema(
@@ -29,6 +28,13 @@ const returnSchema = new mongoose.Schema(
       min: 1,
     },
 
+    // Lacagta laga jarayo Total Sales marka Return la Approve gareeyo
+    refundAmount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
     date: {
       type: String,
       trim: true,
@@ -53,7 +59,9 @@ const returnSchema = new mongoose.Schema(
       default: '',
     },
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+  }
 );
 
 module.exports = mongoose.model('Return', returnSchema);

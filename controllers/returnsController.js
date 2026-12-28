@@ -1,4 +1,3 @@
-
 const Return = require('../models/returnsModels');
 
 const {
@@ -6,11 +5,20 @@ const {
   updateReturnSchema,
 } = require('../middlewares/validator');
 
-const VALID_STATUSES = ['Pending', 'Approved', 'Cancelled'];
+const VALID_STATUSES = [
+  'Pending',
+  'Approved',
+  'Cancelled',
+];
 
 // Format Mogadishu Date & Time
 const formatMogadishuDateTime = (dateValue) => {
-  if (!dateValue) return { date: null, time: null };
+  if (!dateValue) {
+    return {
+      date: null,
+      time: null,
+    };
+  }
 
   const dateObj = new Date(dateValue);
 
@@ -56,10 +64,15 @@ const formatReturnResponse = (doc) => {
     type: doc.type,
     product: doc.product,
     qty: doc.qty,
+
+    // MUHIIM: lacagta Return-ka API-ga ha soo celiyo
+    refundAmount: Number(doc.refundAmount || 0),
+
     date: doc.date || formatDisplayDate(doc.createdAt),
     status: doc.status,
     reason: doc.reason || '',
     note: doc.note || '',
+
     createdDate: created.date,
     createdTime: created.time,
     updateDate: updated.date,
@@ -120,6 +133,12 @@ exports.createReturn = async (req, res) => {
       product: String(req.body.product || '').trim(),
 
       qty: Number(req.body.qty),
+
+      // Lacagta laga jarayo Total Sales
+      refundAmount:
+        req.body.refundAmount !== undefined
+          ? Number(req.body.refundAmount)
+          : 0,
 
       date:
         req.body.date !== undefined
@@ -191,7 +210,11 @@ exports.getReturns = async (req, res) => {
 
     const allDocs = await Return.find(
       {},
-      { type: 1, status: 1 }
+      {
+        type: 1,
+        status: 1,
+        refundAmount: 1,
+      }
     );
 
     const stats = {
@@ -216,6 +239,14 @@ exports.getReturns = async (req, res) => {
       cancelled: allDocs.filter(
         (d) => d.status === 'Cancelled'
       ).length,
+
+      // Wadarta lacagta Return-yada Approved
+      approvedRefundAmount: allDocs
+        .filter((d) => d.status === 'Approved')
+        .reduce(
+          (total, d) => total + Number(d.refundAmount || 0),
+          0
+        ),
     };
 
     return res.status(200).json({
@@ -248,6 +279,10 @@ exports.updateReturn = async (req, res) => {
 
     if (payload.qty !== undefined) {
       payload.qty = Number(payload.qty);
+    }
+
+    if (payload.refundAmount !== undefined) {
+      payload.refundAmount = Number(payload.refundAmount);
     }
 
     if (payload.date !== undefined && payload.date !== null) {
@@ -290,6 +325,10 @@ exports.updateReturn = async (req, res) => {
 
     if (value.qty !== undefined) {
       existing.qty = value.qty;
+    }
+
+    if (value.refundAmount !== undefined) {
+      existing.refundAmount = value.refundAmount;
     }
 
     if (value.date !== undefined) {
@@ -370,6 +409,7 @@ exports.exportReturnsCsv = async (req, res) => {
         'Type',
         'Product',
         'Qty',
+        'Refund Amount',
         'Date',
         'Status',
         'Reason',
@@ -382,6 +422,7 @@ exports.exportReturnsCsv = async (req, res) => {
         d.type,
         d.product,
         d.qty,
+        Number(d.refundAmount || 0).toFixed(2),
         d.date || formatDisplayDate(d.createdAt),
         d.status,
         d.reason || '-',
