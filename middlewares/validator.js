@@ -40,6 +40,7 @@ exports.updateSupplierSchema = Joi.object({
 
 exports.createCustomerSchema = Joi.object({
     fullname: Joi.string().min(2).max(100).required(),
+    invoiceNumber: Joi.string().allow('', null).max(50),
     phone: Joi.string().min(7).max(20).required(),
     email: Joi.string().email().allow('', null),
     address: Joi.string().allow('', null).max(200),
@@ -48,6 +49,7 @@ exports.createCustomerSchema = Joi.object({
 
 exports.updateCustomerSchema = Joi.object({
     fullname: Joi.string().min(2).max(100),
+    invoiceNumber: Joi.string().allow('', null).max(50),
     phone: Joi.string().min(7).max(20),
     email: Joi.string().email().allow('', null),
     address: Joi.string().allow('', null).max(200),

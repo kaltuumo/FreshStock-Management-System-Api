@@ -1,6 +1,13 @@
 const Customer = require('../models/customersModels');
 const { createCustomerSchema, updateCustomerSchema } = require('../middlewares/validator');
 
+// Helper: Generate automatic invoice number (e.g. INV-2026-4821)
+const generateInvoiceNumber = () => {
+    const year = new Date().getFullYear();
+    const rand = Math.floor(1000 + Math.random() * 9000);
+    return `INV-${year}-${rand}`;
+};
+
 // Helper: Format date/time for Somalia timezone (Africa/Mogadishu)
 const formatMogadishuDateTime = (dateValue) => {
     const dateObj = new Date(dateValue);
@@ -20,6 +27,7 @@ const formatMogadishuDateTime = (dateValue) => {
 exports.createCustomer = async (req, res) => {
     let {
         fullname,
+        invoiceNumber,
         phone,
         email,
         address,
@@ -29,6 +37,7 @@ exports.createCustomer = async (req, res) => {
     try {
         const { error } = createCustomerSchema.validate({
             fullname,
+            invoiceNumber,
             phone,
             email,
             address,
@@ -44,6 +53,7 @@ exports.createCustomer = async (req, res) => {
 
         const newDoc = new Customer({
             fullname,
+            invoiceNumber: invoiceNumber?.trim() || generateInvoiceNumber(),
             phone,
             email,
             address,
@@ -61,6 +71,7 @@ exports.createCustomer = async (req, res) => {
             result: {
                 _id: savedDoc._id,
                 fullname: savedDoc.fullname,
+                invoiceNumber: savedDoc.invoiceNumber,
                 phone: savedDoc.phone,
                 email: savedDoc.email,
                 address: savedDoc.address,
@@ -91,6 +102,7 @@ exports.getCustomers = async (req, res) => {
             return {
                 _id: doc._id,
                 fullname: doc.fullname,
+                invoiceNumber: doc.invoiceNumber || `INV-${String(doc._id).slice(-6).toUpperCase()}`,
                 phone: doc.phone,
                 email: doc.email,
                 address: doc.address,
@@ -119,6 +131,7 @@ exports.getCustomers = async (req, res) => {
 exports.updateCustomer = async (req, res) => {
     let {
         fullname,
+        invoiceNumber,
         phone,
         email,
         address,
@@ -144,11 +157,12 @@ exports.updateCustomer = async (req, res) => {
             });
         }
 
-        if (fullname !== undefined) existing.fullname = fullname === '' && (fullname === 'supplierId' || fullname === 'customerId') ? null : fullname;
-        if (phone !== undefined) existing.phone = phone === '' && (phone === 'supplierId' || phone === 'customerId') ? null : phone;
-        if (email !== undefined) existing.email = email === '' && (email === 'supplierId' || email === 'customerId') ? null : email;
-        if (address !== undefined) existing.address = address === '' && (address === 'supplierId' || address === 'customerId') ? null : address;
-        if (status !== undefined) existing.status = status === '' && (status === 'supplierId' || status === 'customerId') ? null : status;
+        if (fullname !== undefined) existing.fullname = fullname;
+        if (invoiceNumber !== undefined && invoiceNumber.trim() !== '') existing.invoiceNumber = invoiceNumber.trim();
+        if (phone !== undefined) existing.phone = phone;
+        if (email !== undefined) existing.email = email;
+        if (address !== undefined) existing.address = address;
+        if (status !== undefined) existing.status = status;
 
         const updatedDoc = await existing.save();
         const updated = formatMogadishuDateTime(updatedDoc.updatedAt);
@@ -159,6 +173,7 @@ exports.updateCustomer = async (req, res) => {
             result: {
                 _id: updatedDoc._id,
                 fullname: updatedDoc.fullname,
+                invoiceNumber: updatedDoc.invoiceNumber,
                 phone: updatedDoc.phone,
                 email: updatedDoc.email,
                 address: updatedDoc.address,
@@ -200,4 +215,3 @@ exports.deleteCustomer = async (req, res) => {
         });
     }
 };
-
