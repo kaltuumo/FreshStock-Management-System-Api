@@ -98,45 +98,76 @@ exports.updateStockInSchema = Joi.object({
 
 // ================= STOCK OUT =================
 
-const ALLOWED_REASONS = ['Sale', 'Damage', 'Expired', 'Return', 'Other'];
-const ALLOWED_STOCK_OUT_STATUSES = ['Done', 'Pending'];
+
+
+const ALLOWED_REASONS = [
+  'Sale',
+  'Damage',
+  'Expired',
+  'Return',
+  'Other',
+];
+
+const ALLOWED_STOCK_OUT_STATUSES = [
+  'Pending',
+  'Done',
+];
 
 exports.createStockOutSchema = Joi.object({
-  itemName: Joi.string().min(2).max(150).required(),
-  itemCode: Joi.string().min(2).max(50).required(),
-  customerId: objectIdOrEmpty,
-  quantity: Joi.number().min(0.01).required(),
-  unitPrice: Joi.number().min(0).default(0),
-  totalAmount: Joi.number().min(0).optional(),
-  amountPaid: Joi.number().min(0).optional(),
-  remaining: Joi.number().min(0).optional(),
-  unit: Joi.string().default('pcs'),
+  itemName: Joi.string()
+    .min(2)
+    .max(150)
+    .required(),
+
+  itemCode: Joi.string()
+    .min(2)
+    .max(50)
+    .required(),
+
+  quantity: Joi.number()
+    .min(0.01)
+    .required(),
+
+  unit: Joi.string()
+    .default('pcs'),
+
   reason: Joi.string()
     .valid(...ALLOWED_REASONS)
     .default('Other'),
+
   status: Joi.string()
     .valid(...ALLOWED_STOCK_OUT_STATUSES)
-    .default('Done'),
-  paymentStatus: Joi.string()
-    .valid('Paid', 'Pending', 'Partial')
-    .default('Paid'),
-  note: Joi.string().allow('', null).max(300),
+    .default('Pending'),
+
+  note: Joi.string()
+    .allow('', null)
+    .max(300)
+    .default(''),
 });
 
 exports.updateStockOutSchema = Joi.object({
-  itemName: Joi.string().min(2).max(150),
-  itemCode: Joi.string().min(2).max(50),
-  customerId: objectIdOrEmpty,
-  quantity: Joi.number().min(0.01),
-  unitPrice: Joi.number().min(0),
-  totalAmount: Joi.number().min(0),
-  amountPaid: Joi.number().min(0),
-  remaining: Joi.number().min(0),
+  itemName: Joi.string()
+    .min(2)
+    .max(150),
+
+  itemCode: Joi.string()
+    .min(2)
+    .max(50),
+
+  quantity: Joi.number()
+    .min(0.01),
+
   unit: Joi.string(),
-  reason: Joi.string().valid(...ALLOWED_REASONS),
-  status: Joi.string().valid(...ALLOWED_STOCK_OUT_STATUSES),
-  paymentStatus: Joi.string().valid('Paid', 'Pending', 'Partial'),
-  note: Joi.string().allow('', null).max(300),
+
+  reason: Joi.string()
+    .valid(...ALLOWED_REASONS),
+
+  status: Joi.string()
+    .valid(...ALLOWED_STOCK_OUT_STATUSES),
+
+  note: Joi.string()
+    .allow('', null)
+    .max(300),
 }).min(1);
 
 // ================= EXPENSE =================
