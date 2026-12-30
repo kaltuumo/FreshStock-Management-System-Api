@@ -97,6 +97,7 @@ exports.updateStockInSchema = Joi.object({
 }).min(1);
 
 // ================= STOCK OUT =================
+
 const ALLOWED_REASONS = ['Sale', 'Damage', 'Expired', 'Return', 'Other'];
 const ALLOWED_STOCK_OUT_STATUSES = ['Done', 'Pending'];
 
