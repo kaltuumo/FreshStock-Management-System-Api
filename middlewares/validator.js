@@ -8,6 +8,7 @@ const objectIdOrEmpty = Joi.string()
   .allow('', null);
 
 // ================= USER =================
+// ================= USER =================
 
 exports.createUserSchema = Joi.object({
   fullname: Joi.string()
@@ -30,6 +31,12 @@ exports.createUserSchema = Joi.object({
     .min(7)
     .max(20)
     .required(),
+
+  avatar: Joi.string()
+    .trim()
+    .uri()
+    .allow('', null)
+    .default(''),
 
   role: Joi.string()
     .valid(
@@ -64,6 +71,11 @@ exports.updateUserSchema = Joi.object({
     .min(7)
     .max(20),
 
+  avatar: Joi.string()
+    .trim()
+    .uri()
+    .allow('', null),
+
   role: Joi.string()
     .valid(
       'Super Admin',
@@ -76,7 +88,6 @@ exports.updateUserSchema = Joi.object({
   status: Joi.string()
     .valid('Active', 'Inactive'),
 }).min(1);
-
 // ================= SUPPLIER =================
 
 exports.createSupplierSchema = Joi.object({

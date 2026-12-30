@@ -1,4 +1,3 @@
-
 const bcrypt = require('bcryptjs');
 const fs = require('fs');
 const path = require('path');
@@ -10,9 +9,14 @@ const {
   updateUserSchema,
 } = require('../middlewares/validator');
 
-// Delete old avatar file
+// ================= DELETE LOCAL AVATAR =================
+
 const deleteAvatarFile = (avatar) => {
-  if (!avatar || !avatar.startsWith('/uploads/avatars/')) {
+  if (
+    !avatar ||
+    typeof avatar !== 'string' ||
+    !avatar.startsWith('/uploads/avatars/')
+  ) {
     return;
   }
 
@@ -27,7 +31,16 @@ const deleteAvatarFile = (avatar) => {
   }
 };
 
-// Format Somalia date and time
+// ================= CLEANUP UPLOADED FILE =================
+
+const cleanupUploadedFile = (file) => {
+  if (file && file.path && fs.existsSync(file.path)) {
+    fs.unlinkSync(file.path);
+  }
+};
+
+// ================= FORMAT DATE AND TIME =================
+
 const formatMogadishuDateTime = (dateValue) => {
   if (!dateValue) {
     return { date: null, time: null };
@@ -50,7 +63,8 @@ const formatMogadishuDateTime = (dateValue) => {
   return { date, time };
 };
 
-// Format user response
+// ================= FORMAT USER RESPONSE =================
+
 const formatUserResponse = (doc, includeCreated = true) => {
   const created = formatMogadishuDateTime(doc.createdAt);
   const updated = formatMogadishuDateTime(doc.updatedAt);
@@ -82,28 +96,19 @@ const formatUserResponse = (doc, includeCreated = true) => {
 
 exports.createUser = async (req, res) => {
   try {
-    const {
-      fullname,
-      email,
-      password,
-      phone,
-      role,
-      status,
-    } = req.body;
+    // Vercel ma kaydin karo file local disk ahaan.
+    // URL avatar ah isticmaal ilaa Cloudinary lagu xiro.
+    if (req.file && process.env.VERCEL) {
+      return res.status(400).json({
+        success: false,
+        message: 'On Vercel, use an avatar image URL. File uploads require Cloudinary storage.',
+      });
+    }
 
-    const { error, value } = createUserSchema.validate({
-      fullname,
-      email,
-      password,
-      phone,
-      role,
-      status,
-    });
+    const { error, value } = createUserSchema.validate(req.body);
 
     if (error) {
-      if (req.file) {
-        fs.unlinkSync(req.file.path);
-      }
+      cleanupUploadedFile(req.file);
 
       return res.status(400).json({
         success: false,
@@ -118,9 +123,7 @@ exports.createUser = async (req, res) => {
     });
 
     if (existingEmail) {
-      if (req.file) {
-        fs.unlinkSync(req.file.path);
-      }
+      cleanupUploadedFile(req.file);
 
       return res.status(409).json({
         success: false,
@@ -128,9 +131,11 @@ exports.createUser = async (req, res) => {
       });
     }
 
+    // File upload ayaa mudnaan leh.
+    // Haddii file uusan jirin, isticmaal avatar URL.
     const avatar = req.file
       ? `/uploads/avatars/${req.file.filename}`
-      : '';
+      : (value.avatar || '');
 
     const newUser = new User({
       fullname: value.fullname,
@@ -153,9 +158,7 @@ exports.createUser = async (req, res) => {
   } catch (err) {
     console.error('CREATE USER ERROR:', err);
 
-    if (req.file && fs.existsSync(req.file.path)) {
-      fs.unlinkSync(req.file.path);
-    }
+    cleanupUploadedFile(req.file);
 
     return res.status(500).json({
       success: false,
@@ -195,17 +198,18 @@ exports.getUsers = async (req, res) => {
 // ================= UPDATE USER =================
 
 exports.updateUser = async (req, res) => {
-  const docId = req.params.id;
-
   try {
-    const { error, value } = updateUserSchema.validate(
-      req.body
-    );
+    if (req.file && process.env.VERCEL) {
+      return res.status(400).json({
+        success: false,
+        message: 'On Vercel, use an avatar image URL. File uploads require Cloudinary storage.',
+      });
+    }
+
+    const { error, value } = updateUserSchema.validate(req.body);
 
     if (error) {
-      if (req.file) {
-        fs.unlinkSync(req.file.path);
-      }
+      cleanupUploadedFile(req.file);
 
       return res.status(400).json({
         success: false,
@@ -213,12 +217,12 @@ exports.updateUser = async (req, res) => {
       });
     }
 
+    const docId = req.params.id;
+
     const existing = await User.findById(docId);
 
     if (!existing) {
-      if (req.file) {
-        fs.unlinkSync(req.file.path);
-      }
+      cleanupUploadedFile(req.file);
 
       return res.status(404).json({
         success: false,
@@ -226,14 +230,14 @@ exports.updateUser = async (req, res) => {
       });
     }
 
+    // Full name
     if (value.fullname !== undefined) {
       existing.fullname = value.fullname;
     }
 
+    // Email
     if (value.email !== undefined) {
-      const normalizedEmail = value.email
-        .trim()
-        .toLowerCase();
+      const normalizedEmail = value.email.trim().toLowerCase();
 
       const duplicate = await User.findOne({
         email: normalizedEmail,
@@ -241,9 +245,7 @@ exports.updateUser = async (req, res) => {
       });
 
       if (duplicate) {
-        if (req.file) {
-          fs.unlinkSync(req.file.path);
-        }
+        cleanupUploadedFile(req.file);
 
         return res.status(409).json({
           success: false,
@@ -254,28 +256,42 @@ exports.updateUser = async (req, res) => {
       existing.email = normalizedEmail;
     }
 
+    // Password
     if (value.password !== undefined) {
       existing.password = value.password;
     }
 
+    // Phone
     if (value.phone !== undefined) {
       existing.phone = value.phone;
     }
 
+    // Role
     if (value.role !== undefined) {
       existing.role = value.role;
     }
 
+    // Status
     if (value.status !== undefined) {
       existing.status = value.status;
     }
 
-    // Haddii sawir cusub la doorto
+    // Avatar URL update
+    if (value.avatar !== undefined && !req.file) {
+      const oldAvatar = existing.avatar;
+
+      existing.avatar = value.avatar || '';
+
+      if (oldAvatar !== existing.avatar) {
+        deleteAvatarFile(oldAvatar);
+      }
+    }
+
+    // Avatar file update (local development)
     if (req.file) {
       const oldAvatar = existing.avatar;
 
-      existing.avatar =
-        `/uploads/avatars/${req.file.filename}`;
+      existing.avatar = `/uploads/avatars/${req.file.filename}`;
 
       deleteAvatarFile(oldAvatar);
     }
@@ -291,9 +307,7 @@ exports.updateUser = async (req, res) => {
   } catch (err) {
     console.error('UPDATE USER ERROR:', err);
 
-    if (req.file && fs.existsSync(req.file.path)) {
-      fs.unlinkSync(req.file.path);
-    }
+    cleanupUploadedFile(req.file);
 
     return res.status(500).json({
       success: false,
@@ -306,9 +320,7 @@ exports.updateUser = async (req, res) => {
 
 exports.deleteUser = async (req, res) => {
   try {
-    const result = await User.findByIdAndDelete(
-      req.params.id
-    );
+    const result = await User.findByIdAndDelete(req.params.id);
 
     if (!result) {
       return res.status(404).json({
