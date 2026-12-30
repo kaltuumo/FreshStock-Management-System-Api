@@ -21,29 +21,75 @@ const avatarOrEmpty = Joi.string()
 
 // ================= USER =================
 
+// ================= USER =================
+
 exports.createUserSchema = Joi.object({
-  fullname: Joi.string().min(3).max(100).required(),
-  email: Joi.string().email().required(),
-  password: Joi.string().min(6).required(),
-  phone: Joi.string().min(7).max(20).required(),
-  avatar: avatarOrEmpty.default(''),
+  fullname: Joi.string()
+    .trim()
+    .min(3)
+    .max(100)
+    .required(),
+
+  email: Joi.string()
+    .trim()
+    .email()
+    .required(),
+
+  password: Joi.string()
+    .min(6)
+    .required(),
+
+  phone: Joi.string()
+    .trim()
+    .min(7)
+    .max(20)
+    .required(),
+
   role: Joi.string()
-    .valid('Super Admin', 'Admin', 'Manager', 'Staff', 'Accountant')
+    .valid(
+      'Super Admin',
+      'Admin',
+      'Manager',
+      'Staff',
+      'Accountant'
+    )
     .default('Staff'),
-  status: Joi.string().valid('Active', 'Inactive').default('Active')
+
+  status: Joi.string()
+    .valid('Active', 'Inactive')
+    .default('Active'),
 });
 
 exports.updateUserSchema = Joi.object({
-  fullname: Joi.string().min(3).max(100),
-  email: Joi.string().email(),
-  password: Joi.string().min(6),
-  phone: Joi.string().min(7).max(20),
-  avatar: avatarOrEmpty,
-  role: Joi.string()
-    .valid('Super Admin', 'Admin', 'Manager', 'Staff', 'Accountant'),
-  status: Joi.string().valid('Active', 'Inactive')
-}).min(1);
+  fullname: Joi.string()
+    .trim()
+    .min(3)
+    .max(100),
 
+  email: Joi.string()
+    .trim()
+    .email(),
+
+  password: Joi.string()
+    .min(6),
+
+  phone: Joi.string()
+    .trim()
+    .min(7)
+    .max(20),
+
+  role: Joi.string()
+    .valid(
+      'Super Admin',
+      'Admin',
+      'Manager',
+      'Staff',
+      'Accountant'
+    ),
+
+  status: Joi.string()
+    .valid('Active', 'Inactive'),
+}).min(1);
 
 exports.updateUserSchema = Joi.object({
   fullname: Joi.string().min(3).max(100),

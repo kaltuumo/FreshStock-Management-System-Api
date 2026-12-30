@@ -4,6 +4,7 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const connectDB = require('./config/db');
+const path = require('path');
 
 const usersRoutes = require('./routes/usersRoutes');
 const suppliersRoutes = require('./routes/suppliersRoutes');
@@ -65,6 +66,13 @@ app.use('/api/sales', salesRoutes);
 app.use('/api/stock-adjustments', stockAdjustmentRoutes);
 app.use('/api/returns', returnsRoutes);
 app.use('/api/categories', categoriesRoutes);
+
+
+// Allow browser to access uploaded images
+app.use(
+  '/uploads',
+  express.static(path.join(__dirname, 'uploads'))
+);
 
 // Local development only
 if (require.main === module) {
