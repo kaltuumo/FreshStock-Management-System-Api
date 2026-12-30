@@ -28,6 +28,7 @@ const formatUserResponse = (doc, includeCreated = true) => {
     fullname: doc.fullname,
     email: doc.email,
     phone: doc.phone,
+    avatar: doc.avatar || '',
     role: doc.role,
     status: doc.status,
     updateDate: updated.date,
@@ -51,6 +52,12 @@ exports.createUser = async (req, res) => {
     const email = String(req.body.email || '').trim().toLowerCase();
     const password = String(req.body.password || '');
     const phone = req.body.phone !== undefined ? String(req.body.phone).trim() : undefined;
+    const avatar =
+      req.body.avatar !== undefined
+        ? String(req.body.avatar).trim()
+        : req.body.avatarUrl !== undefined
+          ? String(req.body.avatarUrl).trim()
+          : '';
     const role = req.body.role !== undefined ? String(req.body.role).trim() : undefined;
     const status = req.body.status || 'Active';
 
@@ -59,6 +66,7 @@ exports.createUser = async (req, res) => {
       email,
       password,
       phone,
+      avatar,
       role,
       status,
     });
@@ -78,12 +86,12 @@ exports.createUser = async (req, res) => {
       });
     }
 
-    // pre('save') hook ee usersModels.js ayaa hal mar hash-garaynaya password-ka
     const newDoc = new User({
       fullname,
       email,
       password,
       phone,
+      avatar,
       role,
       status,
     });
@@ -127,7 +135,13 @@ exports.updateUser = async (req, res) => {
   const docId = req.params.id;
 
   try {
-    const { error } = updateUserSchema.validate(req.body);
+    const normalizedBody = { ...req.body };
+    if (normalizedBody.avatar === undefined && normalizedBody.avatarUrl !== undefined) {
+      normalizedBody.avatar = normalizedBody.avatarUrl;
+    }
+    delete normalizedBody.avatarUrl;
+
+    const { error } = updateUserSchema.validate(normalizedBody);
     if (error) {
       return res.status(400).json({
         success: false,
@@ -143,7 +157,7 @@ exports.updateUser = async (req, res) => {
       });
     }
 
-    const { fullname, email, password, phone, role, status } = req.body;
+    const { fullname, email, password, phone, avatar, role, status } = normalizedBody;
 
     if (fullname !== undefined) {
       existing.fullname = String(fullname).trim();
@@ -164,13 +178,16 @@ exports.updateUser = async (req, res) => {
       existing.email = normalizedEmail;
     }
 
-    // pre('save') hook ayaa hash-garaynaya marka password la beddelo
     if (password !== undefined && String(password).trim() !== '') {
       existing.password = String(password);
     }
 
     if (phone !== undefined) {
       existing.phone = String(phone).trim();
+    }
+
+    if (avatar !== undefined) {
+      existing.avatar = String(avatar || '').trim();
     }
 
     if (role !== undefined) {
@@ -222,8 +239,6 @@ exports.deleteUser = async (req, res) => {
   }
 };
 
-
-
 exports.loginUser = async (req, res) => {
   try {
     const email = String(req.body.email || '').trim().toLowerCase();
@@ -244,7 +259,6 @@ exports.loginUser = async (req, res) => {
       });
     }
 
-    // Halkan ku dar debug-ga (ka hor bcrypt.compare)
     console.log('LOGIN DEBUG:', {
       email,
       userFound: Boolean(user),

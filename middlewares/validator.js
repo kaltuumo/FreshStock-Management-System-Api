@@ -6,17 +6,44 @@ const objectIdOrEmpty = Joi.string()
   .allow('', null);
 
 // ================= USER =================
+const avatarOrEmpty = Joi.string()
+  .trim()
+  .max(3_000_000)
+  .custom((value, helpers) => {
+    if (!value) return value;
+    const isDataImage = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(value);
+    if (isDataImage) return value;
+    const { error } = Joi.string().uri({ scheme: ['http', 'https'] }).validate(value);
+    if (error) return helpers.error('string.uri');
+    return value;
+  }, 'avatar url or base64 image')
+  .allow('', null);
+
+// ================= USER =================
 
 exports.createUserSchema = Joi.object({
   fullname: Joi.string().min(3).max(100).required(),
   email: Joi.string().email().required(),
   password: Joi.string().min(6).required(),
   phone: Joi.string().min(7).max(20).required(),
+  avatar: avatarOrEmpty.default(''),
   role: Joi.string()
     .valid('Super Admin', 'Admin', 'Manager', 'Staff', 'Accountant')
     .default('Staff'),
   status: Joi.string().valid('Active', 'Inactive').default('Active')
 });
+
+exports.updateUserSchema = Joi.object({
+  fullname: Joi.string().min(3).max(100),
+  email: Joi.string().email(),
+  password: Joi.string().min(6),
+  phone: Joi.string().min(7).max(20),
+  avatar: avatarOrEmpty,
+  role: Joi.string()
+    .valid('Super Admin', 'Admin', 'Manager', 'Staff', 'Accountant'),
+  status: Joi.string().valid('Active', 'Inactive')
+}).min(1);
+
 
 exports.updateUserSchema = Joi.object({
   fullname: Joi.string().min(3).max(100),
