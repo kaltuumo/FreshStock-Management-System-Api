@@ -87,7 +87,9 @@ exports.updateUserSchema = Joi.object({
 
   status: Joi.string()
     .valid('Active', 'Inactive'),
-}).min(1);
+}).min(1); 
+
+
 // ================= SUPPLIER =================
 
 exports.createSupplierSchema = Joi.object({
