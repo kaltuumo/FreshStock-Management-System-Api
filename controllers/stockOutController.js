@@ -5,7 +5,9 @@ const {
   updateStockOutSchema,
 } = require('../middlewares/validator');
 
-const ALLOWED_STATUSES = ['Paid', 'Partial', 'Pending'];
+const ALLOWED_PAYMENT_STATUSES = ['Paid', 'Partial', 'Pending'];
+const ALLOWED_REASONS = ['Sale', 'Damage', 'Expired', 'Return', 'Other'];
+const ALLOWED_STATUSES = ['Done', 'Pending'];
 
 const toNum = (val, fb = 0) => {
   const n = Number(val);
@@ -14,17 +16,38 @@ const toNum = (val, fb = 0) => {
 
 const round2 = (val) => Number(toNum(val, 0).toFixed(2));
 
+const normalizeReason = (val) =>
+  ALLOWED_REASONS.includes(val) ? val : 'Other';
+
+const normalizeStatus = (doc) => {
+  if (ALLOWED_STATUSES.includes(doc?.status)) return doc.status;
+  return doc?.paymentStatus === 'Pending' ? 'Pending' : 'Done';
+};
+
 const computePaymentFields = ({
   quantity,
   unitPrice,
   amountPaid,
   paymentStatus,
+  status,
   fallbackPaid = 0,
 }) => {
   const required = Math.max(0, round2(toNum(quantity, 0) * toNum(unitPrice, 0)));
-  const rawStatus = ALLOWED_STATUSES.includes(paymentStatus)
+
+  if (required === 0) {
+    return {
+      totalAmount: 0,
+      amountPaid: 0,
+      remaining: 0,
+      paymentStatus: status === 'Pending' ? 'Pending' : 'Paid',
+    };
+  }
+
+  const rawStatus = ALLOWED_PAYMENT_STATUSES.includes(paymentStatus)
     ? paymentStatus
-    : 'Paid';
+    : status === 'Pending'
+      ? 'Pending'
+      : 'Paid';
 
   let paid = fallbackPaid;
   if (amountPaid !== undefined && amountPaid !== null && amountPaid !== '') {
@@ -33,15 +56,15 @@ const computePaymentFields = ({
     paid = required;
   } else if (rawStatus === 'Pending') {
     paid = 0;
-  } else if (rawStatus === 'Partial') {
+  } else {
     paid = Math.max(0, Math.min(required, round2(fallbackPaid)));
   }
 
   let finalStatus = rawStatus;
-  if (required > 0 && paid >= required) {
+  if (paid >= required) {
     paid = required;
     finalStatus = 'Paid';
-  } else if (paid > 0 && paid < required) {
+  } else if (paid > 0) {
     finalStatus = 'Partial';
   } else {
     paid = 0;
@@ -58,7 +81,6 @@ const computePaymentFields = ({
   };
 };
 
-// Helper: Format date/time for Somalia timezone (Africa/Mogadishu)
 const formatMogadishuDateTime = (dateValue) => {
   if (!dateValue) return { date: null, time: null, displayDate: null };
   const dateObj = new Date(dateValue);
@@ -88,12 +110,15 @@ const formatMogadishuDateTime = (dateValue) => {
 const formatStockOutResponse = (doc, includeCreated = true) => {
   const created = formatMogadishuDateTime(doc.createdAt);
   const updated = formatMogadishuDateTime(doc.updatedAt);
+  const status = normalizeStatus(doc);
+  const reason = normalizeReason(doc.reason);
 
   const payment = computePaymentFields({
     quantity: doc.quantity,
     unitPrice: doc.unitPrice,
     amountPaid: doc.amountPaid,
     paymentStatus: doc.paymentStatus,
+    status,
     fallbackPaid: doc.paymentStatus === 'Paid' ? doc.totalAmount : 0,
   });
 
@@ -110,6 +135,8 @@ const formatStockOutResponse = (doc, includeCreated = true) => {
     paid: payment.amountPaid,
     remaining: payment.remaining,
     unit: doc.unit || 'pcs',
+    reason,
+    status,
     paymentStatus: payment.paymentStatus,
     note: doc.note || '',
     date: created.displayDate,
@@ -136,16 +163,29 @@ exports.createStockOut = async (req, res) => {
         ? String(rawCustomerId)
         : null;
 
+    const status = ALLOWED_STATUSES.includes(req.body.status)
+      ? req.body.status
+      : req.body.paymentStatus === 'Pending'
+        ? 'Pending'
+        : 'Done';
+
     const payload = {
       itemName: String(req.body.itemName || '').trim(),
       itemCode: String(req.body.itemCode || '').trim(),
       customerId: validCustomerId,
       quantity: toNum(req.body.quantity, 0),
-      unitPrice: toNum(req.body.unitPrice, 0),
+      unitPrice:
+        req.body.unitPrice !== undefined && req.body.unitPrice !== ''
+          ? toNum(req.body.unitPrice, 0)
+          : 0,
       unit: req.body.unit ? String(req.body.unit).trim() : 'pcs',
-      paymentStatus: ALLOWED_STATUSES.includes(req.body.paymentStatus)
+      reason: normalizeReason(req.body.reason),
+      status,
+      paymentStatus: ALLOWED_PAYMENT_STATUSES.includes(req.body.paymentStatus)
         ? req.body.paymentStatus
-        : 'Paid',
+        : status === 'Pending'
+          ? 'Pending'
+          : 'Paid',
       amountPaid:
         req.body.amountPaid !== undefined && req.body.amountPaid !== ''
           ? toNum(req.body.amountPaid, 0)
@@ -170,6 +210,7 @@ exports.createStockOut = async (req, res) => {
       unitPrice: value.unitPrice,
       amountPaid: value.amountPaid,
       paymentStatus: value.paymentStatus,
+      status: value.status,
       fallbackPaid: 0,
     });
 
@@ -183,6 +224,8 @@ exports.createStockOut = async (req, res) => {
       amountPaid: payment.amountPaid,
       remaining: payment.remaining,
       unit: value.unit || 'pcs',
+      reason: value.reason,
+      status: value.status,
       paymentStatus: payment.paymentStatus,
       note: value.note || '',
     });
@@ -208,6 +251,7 @@ exports.getStockOuts = async (req, res) => {
     const docs = await StockOut.find().sort({ createdAt: -1 });
     const formattedDocs = docs.map((doc) => formatStockOutResponse(doc, true));
 
+    const reasonsSet = new Set(formattedDocs.map((r) => r.reason));
     const stats = formattedDocs.reduce(
       (acc, r) => {
         acc.totalQuantity += toNum(r.quantity, 0);
@@ -218,6 +262,8 @@ exports.getStockOuts = async (req, res) => {
       },
       {
         totalRecords: formattedDocs.length,
+        reasonsCount: reasonsSet.size,
+        latestDate: formattedDocs[0]?.createdDate || '-',
         totalQuantity: 0,
         totalRevenue: 0,
         totalPaid: 0,
@@ -251,9 +297,7 @@ exports.updateStockOut = async (req, res) => {
 
   try {
     const body = { ...req.body };
-    if (body.customerId === '') {
-      body.customerId = null;
-    }
+    if (body.customerId === '') body.customerId = null;
 
     const { error, value } = updateStockOutSchema.validate(body, {
       allowUnknown: true,
@@ -286,21 +330,31 @@ exports.updateStockOut = async (req, res) => {
     if (value.quantity !== undefined) existing.quantity = toNum(value.quantity, existing.quantity);
     if (value.unitPrice !== undefined) existing.unitPrice = toNum(value.unitPrice, existing.unitPrice);
     if (value.unit !== undefined) existing.unit = value.unit;
+    if (value.reason !== undefined) existing.reason = normalizeReason(value.reason);
     if (value.note !== undefined) existing.note = value.note;
 
-    const nextStatus =
-      value.paymentStatus !== undefined && ALLOWED_STATUSES.includes(value.paymentStatus)
+    const nextStatus = ALLOWED_STATUSES.includes(value.status)
+      ? value.status
+      : normalizeStatus(existing);
+    existing.status = nextStatus;
+
+    const nextPaymentStatus =
+      value.paymentStatus !== undefined &&
+      ALLOWED_PAYMENT_STATUSES.includes(value.paymentStatus)
         ? value.paymentStatus
-        : existing.paymentStatus;
+        : nextStatus === 'Pending'
+          ? 'Pending'
+          : existing.paymentStatus;
 
     const payment = computePaymentFields({
       quantity: existing.quantity,
       unitPrice: existing.unitPrice,
       amountPaid:
         value.amountPaid !== undefined ? value.amountPaid : existing.amountPaid,
-      paymentStatus: nextStatus,
+      paymentStatus: nextPaymentStatus,
+      status: nextStatus,
       fallbackPaid:
-        nextStatus === 'Paid' ? existing.totalAmount : existing.amountPaid,
+        nextPaymentStatus === 'Paid' ? existing.totalAmount : existing.amountPaid,
     });
 
     existing.totalAmount = payment.totalAmount;
@@ -357,9 +411,9 @@ exports.deleteStockOut = async (req, res) => {
 
 exports.getPendingStockOuts = async (req, res) => {
   try {
-    const pending = await StockOut.find({ remaining: { $gt: 0 } }).sort({
-      createdAt: -1,
-    });
+    const pending = await StockOut.find({
+      $or: [{ status: 'Pending' }, { remaining: { $gt: 0 } }],
+    }).sort({ createdAt: -1 });
 
     return res.status(200).json({
       success: true,
@@ -377,28 +431,37 @@ exports.getPendingStockOuts = async (req, res) => {
 
 exports.getStockOutStatistics = async (req, res) => {
   try {
-    const totalRecords = await StockOut.countDocuments();
-    const agg = await StockOut.aggregate([
-      {
-        $group: {
-          _id: null,
-          totalQuantity: { $sum: '$quantity' },
-          totalRevenue: { $sum: '$totalAmount' },
-          totalPaid: { $sum: '$amountPaid' },
-          totalRemaining: { $sum: '$remaining' },
-        },
+    const docs = await StockOut.find().lean();
+    const totalRecords = docs.length;
+    const reasonsSet = new Set(docs.map((d) => normalizeReason(d.reason)));
+    const latestDoc = docs
+      .slice()
+      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0];
+
+    const agg = docs.reduce(
+      (acc, d) => {
+        acc.totalQuantity += toNum(d.quantity, 0);
+        acc.totalRevenue += toNum(d.totalAmount, 0);
+        acc.totalPaid += toNum(d.amountPaid, 0);
+        acc.totalRemaining += toNum(d.remaining, 0);
+        return acc;
       },
-    ]);
+      { totalQuantity: 0, totalRevenue: 0, totalPaid: 0, totalRemaining: 0 }
+    );
 
     return res.status(200).json({
       success: true,
       message: 'StockOut statistics fetched successfully',
       data: {
         totalRecords,
-        totalQuantity: agg[0]?.totalQuantity || 0,
-        totalRevenue: round2(agg[0]?.totalRevenue || 0),
-        totalPaid: round2(agg[0]?.totalPaid || 0),
-        totalRemaining: round2(agg[0]?.totalRemaining || 0),
+        reasonsCount: reasonsSet.size,
+        latestDate: latestDoc
+          ? formatMogadishuDateTime(latestDoc.createdAt).date
+          : '-',
+        totalQuantity: agg.totalQuantity,
+        totalRevenue: round2(agg.totalRevenue),
+        totalPaid: round2(agg.totalPaid),
+        totalRemaining: round2(agg.totalRemaining),
       },
     });
   } catch (err) {
